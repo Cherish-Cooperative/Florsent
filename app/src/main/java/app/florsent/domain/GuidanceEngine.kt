@@ -81,11 +81,13 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
         if (state.mode != GuidanceMode.Tracking || !state.isCounting(config) || state.overBudgetMs <= 0) {
             return GuidanceEffect.None
         }
+        // "✕" means "not now": the screen clears completely (tint, pill and rain) until the pause ends.
+        if (nowMs < state.nudgeSnoozedUntilMs) return GuidanceEffect.None
         val progress = fadeProgress(state, config)
         val entry = entryRamp(state, config, nowMs)
         return GuidanceEffect(
             level = Easing.smoothstep(progress) * entry,
-            showNudge = entry >= 1f && progress >= config.nudgeAtProgress && nowMs >= state.nudgeSnoozedUntilMs,
+            showNudge = entry >= 1f && progress >= config.nudgeAtProgress,
             targetPackage = state.foregroundPackage,
             isPreview = false,
             context = state.context,
@@ -134,8 +136,9 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
                     } ?: Long.MAX_VALUE
                     minOf(toSession, toDaily, toBedtime)
                 }
-                fadeProgress(state, config) < 1f || entryRamp(state, config, nowMs) < 1f -> return FAST_TICK_MS
+                // Nothing shows while a dismissed reminder waits, so sleep until it comes back.
                 nowMs < state.nudgeSnoozedUntilMs -> state.nudgeSnoozedUntilMs - nowMs
+                fadeProgress(state, config) < 1f || entryRamp(state, config, nowMs) < 1f -> return FAST_TICK_MS
                 else -> config.maxTickIntervalMs
             }
         }
@@ -152,12 +155,14 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
     /**
      * 0..1 build-up since the watched app came back to the front. Leaving the app clears the screen,
      * so coming back starts from a clear screen too and the accumulated level returns over
-     * [GuidanceConfig.entryRampMs] rather than appearing at once. 1 when the time is unknown.
+     * [GuidanceConfig.entryRampMs] rather than appearing at once. A reminder dismissed with "✕"
+     * comes back the same way when its pause ends. 1 when the time is unknown.
      */
     fun entryRamp(state: GuidanceState, config: GuidanceConfig, nowMs: Long): Float {
         val since = state.countingSinceMs ?: return 1f
         if (config.entryRampMs <= 0) return 1f
-        return Easing.smoothstep((nowMs - since).toFloat() / config.entryRampMs)
+        val start = maxOf(since, state.nudgeSnoozedUntilMs)
+        return Easing.smoothstep((nowMs - start).toFloat() / config.entryRampMs)
     }
 
     fun dailyUsedMs(state: GuidanceState, nowMs: Long): Long =

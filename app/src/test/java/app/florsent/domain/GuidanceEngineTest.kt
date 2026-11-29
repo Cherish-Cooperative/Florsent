@@ -124,7 +124,7 @@ class GuidanceEngineTest {
     }
 
     @Test
-    fun `nudge appears halfway through the fade and can be snoozed`() {
+    fun `nudge appears at the configured point of the fade`() {
         val h = Harness()
         h.open(social)
         h.advance(10 * MIN + 59_000)
@@ -132,12 +132,65 @@ class GuidanceEngineTest {
 
         h.advance(1_000)
         assertTrue(h.effect.showNudge)
+    }
+
+    @Test
+    fun `by default the nudge follows the tint about a minute later`() {
+        val defaults = GuidanceConfig()
+        val h = Harness(cfg = config.copy(nudgeAtProgress = defaults.nudgeAtProgress, fadeDurationMs = defaults.fadeDurationMs))
+        h.open(social)
+        h.advance(10 * MIN)
+        var firstNudgeAt: Int? = null
+        for (second in 1..120) {
+            h.advance(1_000)
+            if (h.effect.showNudge) { firstNudgeAt = second; break }
+        }
+        assertTrue("the pill came about a minute in, got $firstNudgeAt s", firstNudgeAt in 59..61)
+        assertTrue("the tint was already visible", h.effect.level > 0.2f)
+    }
+
+    @Test
+    fun `dismissing clears tint and pill for the snooze, then both build back up`() {
+        val h = Harness()
+        h.open(social)
+        h.advance(11 * MIN + 30_000)
+        assertTrue(h.effect.showNudge)
+        val before = h.effect.level
 
         h.send { NudgeDismissed(it) }
-        assertFalse(h.effect.showNudge)
-        assertTrue("fade keeps going while snoozed", h.effect.level > 0f)
+        assertEquals("not now: nothing on screen, no rain", GuidanceEffect.None, h.effect)
+        assertEquals(GuidanceStatus.Guiding, h.status)
 
-        h.advance(1 * MIN)
+        h.advance(1 * MIN - 1_000)
+        assertEquals("still paused", GuidanceEffect.None, h.effect)
+        assertEquals("usage still counts", 12 * MIN + 29_000, h.state.sessionUsedMs)
+
+        h.advance(1_000)
+        assertEquals("comes back from a clear screen", 0f, h.effect.level, 0f)
+        assertFalse(h.effect.showNudge)
+        h.advance(4_000)
+        assertTrue("builds up gradually", h.effect.level > 0f && h.effect.level < before)
+        h.advance(4_000)
+        assertTrue(h.effect.level >= before)
+        assertTrue("the pill is back too", h.effect.showNudge)
+    }
+
+    @Test
+    fun `a dismissal outlasts leaving and reopening the app`() {
+        val h = Harness()
+        h.open(social)
+        h.advance(11 * MIN + 30_000)
+        h.send { NudgeDismissed(it) }
+
+        h.open(other)
+        h.advance(20_000)
+        h.open(social)
+        h.advance(20_000)
+        assertEquals(GuidanceEffect.None, h.effect)
+
+        h.advance(20_000)
+        h.advance(8_000)
+        assertTrue(h.effect.level > 0f)
         assertTrue(h.effect.showNudge)
     }
 
@@ -444,6 +497,9 @@ class GuidanceEngineTest {
         h.now += 50_000
         h.send { Tick(it) }
         assertEquals(10_000L, h.engine.nextTickDelayMs(h.state, h.config, h.now))
+        h.now += 10_000
+        h.send { Tick(it) }
+        assertEquals("building back up after the snooze", 1_000L, h.engine.nextTickDelayMs(h.state, h.config, h.now))
 
         h.send { ScreenChanged(false, it) }
         assertEquals(null, h.engine.nextTickDelayMs(h.state, h.config, h.now))

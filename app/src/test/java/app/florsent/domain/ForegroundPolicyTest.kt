@@ -39,6 +39,28 @@ class ForegroundPolicyTest {
     }
 
     @Test
+    fun `only an activity coming to the front is an app switch`() {
+        assertTrue("an activity of a visible app", ForegroundPolicy.isAppSwitch("com.facebook.katana.LoginActivity", isActivity = true))
+        assertTrue("a NativeActivity game", ForegroundPolicy.isAppSwitch("android.app.NativeActivity", isActivity = true))
+        assertFalse("a visible app's popup or chat head", ForegroundPolicy.isAppSwitch("com.facebook.orca.ChatHeadView", isActivity = false))
+        assertFalse(ForegroundPolicy.isAppSwitch(null, isActivity = false))
+    }
+
+    @Test
+    fun `for packages Florsent cannot see, framework windows are not app switches`() {
+        // Autofill and suggestion popups while typing, keyboards outside the enabled list.
+        assertFalse(ForegroundPolicy.isAppSwitch("android.widget.FrameLayout", isActivity = null))
+        assertFalse(ForegroundPolicy.isAppSwitch("android.widget.PopupWindow\$PopupDecorView", isActivity = null))
+        assertFalse(ForegroundPolicy.isAppSwitch("android.inputmethodservice.SoftInputWindow", isActivity = null))
+        assertFalse(ForegroundPolicy.isAppSwitch("androidx.compose.ui.window.PopupLayout", isActivity = null))
+        assertFalse(ForegroundPolicy.isAppSwitch("com.google.android.material.bottomsheet.BottomSheetDialog", isActivity = null))
+        assertFalse(ForegroundPolicy.isAppSwitch(null, isActivity = null))
+        assertFalse(ForegroundPolicy.isAppSwitch("", isActivity = null))
+        // The launcher may be invisible to Florsent; going home must still count.
+        assertTrue(ForegroundPolicy.isAppSwitch("com.google.android.apps.nexuslauncher.NexusLauncherActivity", isActivity = null))
+    }
+
+    @Test
     fun `a late event from the app just left is ignored for two seconds only`() {
         val yt = "com.google.android.youtube"
         assertTrue(ForegroundPolicy.isHandoffEcho(yt, yt, leftAtMs = 1_000, nowMs = 1_000))

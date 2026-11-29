@@ -3,9 +3,11 @@ package app.florsent.service
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -179,8 +181,44 @@ class FlorsentAccessibilityService : AccessibilityService() {
         DebugLog.d { "window event pkg=${event.packageName} class=${event.className} -> $pkg" }
         if (ForegroundPolicy.isHandoffEcho(pkg, handoffFrom, handoffAtMs, coordinator.now())) return
         if (pkg == lastForeground) return
+        // A window another app draws over the current one is not a switch (see isAppSwitch). With
+        // nothing known yet (service just connected), any app's window is the best guess.
+        if (lastForeground != null && pkg != packageName &&
+            !ForegroundPolicy.isAppSwitch(event.className, isActivity(pkg, event.className))
+        ) {
+            DebugLog.d { "window over $lastForeground ignored: pkg=$pkg class=${event.className}" }
+            return
+        }
         lastForeground = pkg
         coordinator.dispatch(GuidanceEvent.ForegroundChanged(pkg, coordinator.now()))
+    }
+
+    /** (package/class) -> isActivity answers; window classes repeat, so each is looked up once. */
+    private val activityLookups = HashMap<String, Boolean?>()
+
+    /**
+     * True when [className] is one of [pkg]'s activities, false when it is some other window of a
+     * package Florsent can see, null when the package is not visible to Florsent.
+     */
+    private fun isActivity(pkg: String, className: CharSequence?): Boolean? {
+        val cls = className?.toString()?.takeIf { it.isNotEmpty() } ?: return null
+        val key = "$pkg/$cls"
+        if (activityLookups.containsKey(key)) return activityLookups[key]
+        val pm = packageManager
+        val answer: Boolean? = try {
+            @Suppress("DEPRECATION") pm.getActivityInfo(ComponentName(pkg, cls), 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            try {
+                @Suppress("DEPRECATION") pm.getPackageInfo(pkg, 0)
+                false
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+        }
+        if (activityLookups.size >= MAX_ACTIVITY_LOOKUPS) activityLookups.clear()
+        activityLookups[key] = answer
+        return answer
     }
 
     /**
@@ -252,6 +290,8 @@ class FlorsentAccessibilityService : AccessibilityService() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
             return connected?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true
         }
+
+        private const val MAX_ACTIVITY_LOOKUPS = 256
 
         /** No sound during calls or while the phone is ringing. */
         val CALL_MODES = setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)

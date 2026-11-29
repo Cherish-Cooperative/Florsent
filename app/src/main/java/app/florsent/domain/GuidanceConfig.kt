@@ -24,10 +24,18 @@ data class GuidanceConfig(
      * accumulated level over this long instead of jumping straight back. The nudge waits for it.
      */
     val entryRampMs: Long = 8_000L,
-    /** Fade progress (0..1) at which the "take a breath?" nudge slides in. */
-    val nudgeAtProgress: Float = 0.5f,
-    /** How long a dismissed nudge stays hidden. */
-    val nudgeSnoozeMs: Long = 2 * MINUTE_MS,
+    /**
+     * Fade progress (0..1) at which the "take a breath?" nudge slides in: a third of the 3-minute
+     * fade, so about a minute after the screen starts to change. The tint comes first and the pill
+     * follows without hurrying.
+     */
+    val nudgeAtProgress: Float = 1f / 3f,
+    /**
+     * How long "✕" pauses the guidance. The tint, the pill and the rain all go away (the user may have
+     * something that matters to do in the app); usage still counts, and afterwards the guidance
+     * builds back up over [entryRampMs], pill included.
+     */
+    val nudgeSnoozeMs: Long = 5 * MINUTE_MS,
     /** Quiet period after a completed breathing exercise. */
     val cooldownMs: Long = 20 * MINUTE_MS,
     /** Time away from watched apps after which a new session starts from zero. */

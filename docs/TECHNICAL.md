@@ -110,8 +110,8 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 | `dailyGraceMs` | 2 分鐘 | 每日額度用完後，每段使用仍有的緩衝 |
 | `fadeDurationMs` | 3 分鐘 | 超過額度後，從無到最強的時間 |
 | `entryRampMs` | 8 秒 | 每次重新打開留意的 App，從乾淨的畫面慢慢加濃回累積的程度；提醒等加濃完才出現 |
-| `nudgeAtProgress` | 0.5 | 淡化進度到一半時浮出提醒 |
-| `nudgeSnoozeMs` | 2 分鐘 | 按「✕」延後多久 |
+| `nudgeAtProgress` | 1/3 | 淡化進度到三分之一時浮出提醒，也就是開始變色約 1 分鐘後；先變色，提醒不急著出現 |
+| `nudgeSnoozeMs` | 5 分鐘 | 按「✕」後暫停多久：淡化、提醒、雨聲全部收掉，時間照算；暫停結束後跟重新打開一樣，8 秒加濃回來再浮出提醒 |
 | `cooldownMs` | 20 分鐘 | 安靜時間（可調 5～60） |
 | `sessionGapMs` | 10 分鐘 | 離開多久算新的一段使用 |
 | `breathingTimeoutMs` | 15 分鐘 | 練習開著不動多久視為放棄 |
@@ -136,6 +136,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 - **重新打開時從零加濃**：離開 App 時畫面淡化層 2 秒消失、雨聲 2 秒淡出。`sessionGapMs` 內再打開，累計的淡化程度還在，但以前會一打開就直接跳回原本的濃度。現在記下這一段開始計時的時間（`countingSinceMs`，不存檔），效果乘上 8 秒的 smoothstep，從零慢慢加濃回去，加濃期間每秒 tick；提醒等加濃完才浮出。兩個留意的 App 之間切換不算重新打開。雨聲本來就每次從零淡入 15 秒。
 - **螢幕「使用中」的判斷**：只有解鎖後才計時。`SCREEN_ON` 會在鎖定畫面時就送來，不能當作解鎖；`ACTION_USER_PRESENT` 在 Android 17 帶有「延後到 App 活躍才送」的策略，而無障礙服務的程序可能停在快取狀態（實機 `curProcState=16`），結果解鎖廣播永遠送不到，第一次關螢幕之後就再也不計時（v0.10.1 修正的 P0）。現在每個視窗事件都會檢查：引擎仍認為螢幕鎖著、但裝置已亮且已解鎖時（`ScreenPolicy.unlockNotYetSeen`），立即回報螢幕使用中。解鎖後一定有桌面或 App 的視窗事件，所以不依賴任何廣播。`USER_PRESENT` 仍保留，在舊版系統上更早觸發。
 - **留意哪些 App（`SocialAppMatcher`）**：首次啟動只從「可啟動」的 App 裡挑，依官方套件或名稱中的品牌字（YouTube、Instagram、Threads…）判斷，排除 YouTube Music／Studio／Kids 等非動態 App。已停用的官方 App 仍算「已安裝」，以前會被勾選，而實際在用的修改版用戶端（例如 `app.morphe.android.youtube`「YouTube Morphe」）卻沒被留意。既有使用者在 v0.10.1 執行一次修復（`repairWatchedOnce`，旗標 `watched_variants_repaired_v1`）：若某品牌留意的 App 都無法啟動，補上同品牌可啟動的 App；只做一次，之後手動取消不會被加回。
+- **疊在上面的視窗不算換 App**（`ForegroundPolicy.isAppSwitch`）：打字時的自動填入／建議彈窗、聊天泡泡、不在啟用清單裡的鍵盤，都會從別的套件送出 `TYPE_WINDOW_STATE_CHANGED`。以前直接當成換了 App：淡化和提醒突然消失、停止計時，而且一直等到留意的 App 剛好再送一次視窗事件（常常是一兩分鐘後換頁）才恢復。現在只有 activity 來到前景才算換 App：系統送出的 class 是 activity 類別。看得到的套件用 `getActivityInfo` 確認（結果快取）；看不到的套件（套件可見性限制，例如 Google Play 服務）則以 class 是否為框架視窗（`android.*`、`androidx.*`、`com.android.internal.*`、Material）判斷。服務剛連上、還不知道前景時，任何視窗都先採用。
 - **點提醒後的延遲事件**：點提醒開啟呼吸畫面後 2 秒內，剛離開的 App 送來的視窗事件一律忽略（`ForegroundPolicy.isHandoffEcho`）。否則像 YouTube 這類 App 收尾時的事件會被當成「回到 App」，取消呼吸，讓淡化和提醒蓋在呼吸畫面上。
 - **完成呼吸**：從真正的引導進入才會進入安靜時間；從預覽進入不會；在首頁主動練習、而且已經超過額度時也會。
 
@@ -264,6 +265,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 
 - 圓點像呼吸燈，約 4 秒變亮、4 秒變暗。膠囊可以上下拖（不能左右），高度記在 SharedPreferences，存的是離底部的距離。
 - 陰影不用 `elevation`：圓點每一幀重畫膠囊時，系統即時算的陰影會閃。改由外層 `DragFrame.dispatchDraw` 畫幾層低透明度的圓角矩形，每一幀都一樣。進出場動畫時外層跟著 `invalidate()`。
+- 按「✕」：引擎在 `nudgeSnoozeMs` 內回傳 `GuidanceEffect.None`，淡化層、Zen 灰階和雨聲跟著離開 App 時一樣收掉。暫停期間不 tick，到期才醒；離開再回來也不會提早結束。
 - 鍵盤出現時移到上方：鍵盤開啟會送出鍵盤 App 自己的 `TYPE_WINDOW_STATE_CHANGED`（class `SoftInputWindow`），前景判斷本來就忽略它，這時讓膠囊在 0.36 秒內滑到螢幕上方約 20% 的位置，不擋輸入框和按鍵。鍵盤關閉不會送任何事件，膠囊自己的視窗也收不到鍵盤 insets（模擬器實測），所以膠囊留在上方直到這次提醒消失，下次出現回到使用者記住的高度。只有鍵盤本身，不會讓提醒消失。
 
 ### 回到生活：關掉螢幕
@@ -419,9 +421,9 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 
 | 測試 | 涵蓋 |
 |---|---|
-| `GuidanceEngineTest`（27） | 額度、淡化、提醒、呼吸、安靜時間、預覽、跨日、時鐘保護、tick 排程 |
+| `GuidanceEngineTest`（32） | 額度、淡化、提醒、呼吸、安靜時間、預覽、跨日、時鐘保護、tick 排程 |
 | `BreathingTimelineTest`（12） | 四種呼吸法、展開連續性、倒數、結束、閉氣時進度環停住 |
-| `ForegroundPolicyTest`（5） | 系統介面、輸入法、自己的 overlay、點提醒後的延遲事件、沒有 USER_PRESENT 也能辨認解鎖 |
+| `ForegroundPolicyTest`（7） | 系統介面、輸入法、自己的 overlay、疊在上面的視窗不算換 App、點提醒後的延遲事件、沒有 USER_PRESENT 也能辨認解鎖 |
 | `ScreenUnlockRegressionTest`（1） | 重現 Android 17 實機：鎖過一次後不再計時，以及視窗事件回報解鎖後恢復 |
 | `SocialAppMatcherTest`（5） | 停用的官方 App 不勾選、依名稱找到修改版、既有清單修復只補使用者選過的品牌、排除非動態 App |
 | `SaturationPlannerTest`（6）、`SaturationSessionTest`（10） | 量化、還原優先、當機補救、失敗降級 |
