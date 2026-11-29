@@ -291,6 +291,20 @@ Google 要求影片呈現：揭露頁與同意流程、在系統設定中開啟�
 
 ## 版本說明
 
+### 0.11.2（zh-TW）
+
+```
+・畫面變化放慢很多：從開始到最濃大約 10 分鐘，不會一下子就變很濃
+・提醒改在畫面開始變化約 5 分鐘後才出現
+```
+
+### 0.11.2（en-US）
+
+```
+• The screen now changes much more slowly: about 10 minutes from the first hint to full strength
+• The reminder now appears about five minutes after the screen starts to change
+```
+
 ### 0.11.1（zh-TW）
 
 封閉測試人員已經裝了 0.11.0，所以這裡只寫 0.11.0 之後的改動。

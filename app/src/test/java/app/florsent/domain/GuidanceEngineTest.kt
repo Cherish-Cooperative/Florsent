@@ -135,17 +135,18 @@ class GuidanceEngineTest {
     }
 
     @Test
-    fun `by default the nudge follows the tint about a minute later`() {
+    fun `by default the nudge follows the tint about five minutes later`() {
         val defaults = GuidanceConfig()
         val h = Harness(cfg = config.copy(nudgeAtProgress = defaults.nudgeAtProgress, fadeDurationMs = defaults.fadeDurationMs))
         h.open(social)
         h.advance(10 * MIN)
         var firstNudgeAt: Int? = null
-        for (second in 1..120) {
+        for (second in 1..600) {
             h.advance(1_000)
+            if (second == 60) assertTrue("a minute in, the change is still faint", h.effect.level < 0.05f)
             if (h.effect.showNudge) { firstNudgeAt = second; break }
         }
-        assertTrue("the pill came about a minute in, got $firstNudgeAt s", firstNudgeAt in 59..61)
+        assertTrue("the pill came about five minutes in, got $firstNudgeAt s", firstNudgeAt in 299..301)
         assertTrue("the tint was already visible", h.effect.level > 0.2f)
     }
 
