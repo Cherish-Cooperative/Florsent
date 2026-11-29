@@ -276,7 +276,11 @@ class NudgeOverlay(
             background = RippleDrawable(ColorStateList.valueOf(ripple), pillShape, null)
             // No elevation: the live shadow flickered while the breathing dot redrew the pill. The
             // container draws a fixed soft shadow instead (DragFrame.dispatchDraw).
-            setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(6f).toInt(), dp(6f).toInt())
+            setPadding(dp(16f).toInt(), dp(6f).toInt(), dp(6f).toInt(), dp(6f).toInt())
+            // The breathing dot swells past its own bounds; a ViewGroup clips children to its padding by
+            // default, which cut off the dot's left edge at its largest.
+            clipToPadding = false
+            clipChildren = false
             isClickable = true
             isFocusable = true
             contentDescription = ctx.getString(R.string.nudge_accept_description)
@@ -324,13 +328,21 @@ class NudgeOverlay(
             setOnClickListener { onDismiss() }
         }
 
-        val dotSize = dp(9f).toInt()
-        pill.addView(dot, LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = dp(12f).toInt() })
+        // The dot sits centred in a fixed slot wider than its largest size, so the breathing never
+        // reaches the slot's edges and never changes the pill's measured width.
+        val dotSize = dp(DOT_DP).toInt()
+        val dotSlot = FrameLayout(ctx).apply {
+            clipChildren = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(dot, FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER))
+        }
+        val slotSize = dp(DOT_SLOT_DP).toInt()
+        pill.addView(dotSlot, LinearLayout.LayoutParams(slotSize, slotSize).apply { marginEnd = dp(12f).toInt() })
         pill.addView(message, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         ))
         val closeSize = dp(48f).toInt() // minimum touch target
-        pill.addView(close, LinearLayout.LayoutParams(closeSize, closeSize).apply { marginStart = dp(6f).toInt() })
+        pill.addView(close, LinearLayout.LayoutParams(closeSize, closeSize).apply { marginStart = dp(10f).toInt() })
 
         // Padding leaves room for the elevation shadow inside the wrap-content window.
         val container = DragFrame(ctx).apply {
@@ -388,6 +400,9 @@ class NudgeOverlay(
         const val SHADOW_STEP_DP = 1.4f
         const val SHADOW_ALPHA = 9
         const val DOT_DIM = 0.3f
+        const val DOT_DP = 9f
+        /** Room for the dot at its largest (1.15×) plus a margin on every side. */
+        const val DOT_SLOT_DP = 16f
         const val PREFS = "nudge_overlay"
         const val KEY_LIFT = "lift_px"
     }

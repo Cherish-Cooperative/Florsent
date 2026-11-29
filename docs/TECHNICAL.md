@@ -263,7 +263,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 
 ### 提醒膠囊（`NudgeOverlay`）
 
-- 圓點像呼吸燈，約 4 秒變亮、4 秒變暗。膠囊可以上下拖（不能左右），高度記在 SharedPreferences，存的是離底部的距離。
+- 圓點像呼吸燈，約 4 秒變亮、4 秒變暗（0.8–1.15 倍縮放）。9 dp 的圓點放在 16 dp 的固定格子正中間，膠囊本身也關掉 `clipToPadding`。ViewGroup 預設會把子 View 裁在 padding 內側，圓點貼著左側 padding，所以以前放到最大時左邊會被切掉。縮放不影響量出來的寬度。膠囊可以上下拖（不能左右），高度記在 SharedPreferences，存的是離底部的距離。
 - 陰影不用 `elevation`：圓點每一幀重畫膠囊時，系統即時算的陰影會閃。改由外層 `DragFrame.dispatchDraw` 畫幾層低透明度的圓角矩形，每一幀都一樣。進出場動畫時外層跟著 `invalidate()`。
 - 按「✕」：引擎在 `nudgeSnoozeMs` 內回傳 `GuidanceEffect.None`，淡化層、Zen 灰階和雨聲跟著離開 App 時一樣收掉。暫停期間不 tick，到期才醒；離開再回來也不會提早結束。
 - 鍵盤出現時移到上方：鍵盤開啟會送出鍵盤 App 自己的 `TYPE_WINDOW_STATE_CHANGED`（class `SoftInputWindow`），前景判斷本來就忽略它，這時讓膠囊在 0.36 秒內滑到螢幕上方約 20% 的位置，不擋輸入框和按鍵。鍵盤關閉不會送任何事件，膠囊自己的視窗也收不到鍵盤 insets（模擬器實測），所以膠囊留在上方直到這次提醒消失，下次出現回到使用者記住的高度。只有鍵盤本身，不會讓提醒消失。
