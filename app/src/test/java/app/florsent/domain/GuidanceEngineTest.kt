@@ -24,6 +24,7 @@ class GuidanceEngineTest {
         dailyBudgetMs = 60 * MIN,
         fadeDurationMs = 2 * MIN,
         nudgeAtProgress = 0.5f,
+        entryRampMs = 8_000L,
         nudgeSnoozeMs = 1 * MIN,
         cooldownMs = 5 * MIN,
         sessionGapMs = 3 * MIN,
@@ -135,18 +136,17 @@ class GuidanceEngineTest {
     }
 
     @Test
-    fun `by default the nudge follows the tint about five minutes later`() {
+    fun `by default the nudge follows the tint about a minute and a half later`() {
         val defaults = GuidanceConfig()
         val h = Harness(cfg = config.copy(nudgeAtProgress = defaults.nudgeAtProgress, fadeDurationMs = defaults.fadeDurationMs))
         h.open(social)
         h.advance(10 * MIN)
         var firstNudgeAt: Int? = null
-        for (second in 1..600) {
+        for (second in 1..300) {
             h.advance(1_000)
-            if (second == 60) assertTrue("a minute in, the change is still faint", h.effect.level < 0.05f)
             if (h.effect.showNudge) { firstNudgeAt = second; break }
         }
-        assertTrue("the pill came about five minutes in, got $firstNudgeAt s", firstNudgeAt in 299..301)
+        assertTrue("the pill came about 90 s in, got $firstNudgeAt s", firstNudgeAt in 89..91)
         assertTrue("the tint was already visible", h.effect.level > 0.2f)
     }
 
@@ -239,6 +239,23 @@ class GuidanceEngineTest {
         assertEquals("builds up again from a clear screen", 0f, h.effect.level, 0f)
         h.advance(8_000)
         assertTrue("back where it was (plus the 8 s of use)", h.effect.level >= level)
+    }
+
+    @Test
+    fun `by default coming back to the app rebuilds slowly instead of snapping to full strength`() {
+        val defaults = GuidanceConfig()
+        val h = Harness(cfg = config.copy(entryRampMs = defaults.entryRampMs, fadeDurationMs = defaults.fadeDurationMs))
+        h.open(social)
+        h.advance(10 * MIN + defaults.fadeDurationMs) // fully faded
+        h.open(other)
+        h.advance(30_000)
+        h.open(social)
+        h.advance(8_000)
+        assertTrue("8 s after coming back it is still light, got ${h.effect.level}", h.effect.level < 0.25f)
+        assertFalse(h.effect.showNudge)
+        h.advance(22_000)
+        assertTrue("back to full after 30 s", h.effect.level > 0.99f)
+        assertTrue(h.effect.showNudge)
     }
 
     @Test

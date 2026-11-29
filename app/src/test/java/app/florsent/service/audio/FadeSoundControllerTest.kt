@@ -54,13 +54,13 @@ class FadeSoundControllerTest {
     private fun level(l: Float) = controller.render(VisualEffect(l, "com.google.android.youtube"))
 
     @Test
-    fun `starts once when the fade begins, rising over 15 seconds, and fades out in 2 seconds`() {
+    fun `starts once when the fade begins, rising over 90 seconds, and fades out in 2 seconds`() {
         level(0f)
         level(0.01f)
         level(0.2f)
         level(0.9f)
         level(0f)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -71,7 +71,7 @@ class FadeSoundControllerTest {
         // A later, ordinary exit uses the short fade again.
         level(0.4f)
         level(0f)
-        assertEquals(listOf("start(15000)", "stop(3500)", "start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(3500)", "start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -79,7 +79,7 @@ class FadeSoundControllerTest {
         controller.handOffToBreathing()
         level(0.3f)
         level(0f)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -94,7 +94,7 @@ class FadeSoundControllerTest {
         level(0.3f)
         enabled = false
         level(0.3f)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -107,7 +107,7 @@ class FadeSoundControllerTest {
         level(0.5f)
         inCall = true
         level(0.6f)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -116,9 +116,9 @@ class FadeSoundControllerTest {
         advance(5_000)
         controller.onFocusLost() // the next Reel starts playing
         advance(200)
-        assertEquals("still in the cooldown", listOf("start(15000)"), player.calls)
+        assertEquals("still in the cooldown", listOf("start(90000)"), player.calls)
         advance(50)
-        assertEquals("focus requested again, ducking the Reel", listOf("start(15000)", "reclaim"), player.calls)
+        assertEquals("focus requested again, ducking the Reel", listOf("start(90000)", "reclaim"), player.calls)
 
         // Every swipe takes focus again; each one is answered the same way, the rain never stops.
         repeat(3) {
@@ -126,7 +126,7 @@ class FadeSoundControllerTest {
             controller.onFocusLost()
             advance(250)
         }
-        assertEquals(listOf("start(15000)") + List(4) { "reclaim" }, player.calls)
+        assertEquals(listOf("start(90000)") + List(4) { "reclaim" }, player.calls)
     }
 
     @Test
@@ -139,7 +139,7 @@ class FadeSoundControllerTest {
         }
         assertTrue(controller.isReclaimPending)
         advance(50)
-        assertEquals(listOf("start(15000)", "reclaim"), player.calls)
+        assertEquals(listOf("start(90000)", "reclaim"), player.calls)
         assertFalse(controller.isReclaimPending)
     }
 
@@ -184,7 +184,7 @@ class FadeSoundControllerTest {
         player.grantReclaim = false
         controller.onFocusLost()
         advance(250)
-        assertEquals(listOf("start(15000)", "reclaim"), player.calls)
+        assertEquals(listOf("start(90000)", "reclaim"), player.calls)
         advance(499)
         assertEquals("waits the doubled cooldown", 1, player.calls.count { it == "reclaim" })
         player.grantReclaim = true
@@ -203,7 +203,7 @@ class FadeSoundControllerTest {
         advance(30_000)
         inCall = false
         level(0.5f)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -213,7 +213,7 @@ class FadeSoundControllerTest {
         controller.onFocusLost()
         inCall = true
         advance(250)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
     }
 
     @Test
@@ -223,7 +223,7 @@ class FadeSoundControllerTest {
         controller.onFocusLost()
         level(0f) // left the app
         advance(5_000)
-        assertEquals(listOf("start(15000)", "stop(2000)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)"), player.calls)
 
         level(0.3f)
         advance(5_000)
@@ -232,7 +232,7 @@ class FadeSoundControllerTest {
         controller.onFocusLost() // the breathing screen takes focus during the hand-off
         level(0f)
         advance(5_000)
-        assertEquals(listOf("start(15000)", "stop(2000)", "start(15000)", "stop(3500)"), player.calls)
+        assertEquals(listOf("start(90000)", "stop(2000)", "start(90000)", "stop(3500)"), player.calls)
     }
 
     @Test
@@ -243,7 +243,7 @@ class FadeSoundControllerTest {
         advance(100)
         controller.onFocusGained()
         advance(5_000)
-        assertEquals(listOf("start(15000)"), player.calls)
+        assertEquals(listOf("start(90000)"), player.calls)
     }
 
     @Test
@@ -252,14 +252,14 @@ class FadeSoundControllerTest {
         level(0.1f)
         level(0.2f)
         level(0.3f)
-        assertEquals(listOf("start(15000)"), player.calls)
+        assertEquals(listOf("start(90000)"), player.calls)
     }
 
     @Test
     fun `release frees the player`() {
         level(0.5f)
         controller.release()
-        assertEquals(listOf("start(15000)", "release"), player.calls)
+        assertEquals(listOf("start(90000)", "release"), player.calls)
     }
 
     @Test

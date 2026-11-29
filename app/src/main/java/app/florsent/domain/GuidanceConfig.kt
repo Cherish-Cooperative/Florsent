@@ -17,20 +17,19 @@ data class GuidanceConfig(
      * starts, so opening an app never feels like hitting a wall.
      */
     val dailyGraceMs: Long = 2 * MINUTE_MS,
-    /**
-     * Over-budget usage needed to go from no effect to full effect. Long on purpose: testers found
-     * three minutes turned the screen strong almost at once; ten minutes reads as a slow drift.
-     */
-    val fadeDurationMs: Long = 10 * MINUTE_MS,
+    /** Over-budget usage needed to go from no effect to full effect. */
+    val fadeDurationMs: Long = 3 * MINUTE_MS,
     /**
      * Each time a watched app comes back to the front, the guidance builds up from nothing to its
      * accumulated level over this long instead of jumping straight back. The nudge waits for it.
+     * Once the budget is used up, people tend to hop out and back in; at 8 s every return snapped
+     * to full strength almost at once, so the return is now a slow build of its own.
      */
-    val entryRampMs: Long = 8_000L,
+    val entryRampMs: Long = 30_000L,
     /**
      * Fade progress (0..1) at which the "take a breath?" nudge slides in: halfway through the
-     * 10-minute fade, so about five minutes after the screen starts to change. The change comes
-     * first and the pill follows without hurrying.
+     * 3-minute fade, so about a minute and a half after the screen starts to change. The change
+     * comes first and the pill follows without hurrying.
      */
     val nudgeAtProgress: Float = 0.5f,
     /**

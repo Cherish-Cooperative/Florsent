@@ -108,10 +108,10 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 | `sessionBudgetMs` | 15 分鐘 | 連續使用多久後開始變淡（使用者可調 5～60） |
 | `dailyBudgetMs` | 60 分鐘 | 一天累計上限（可調 15～240） |
 | `dailyGraceMs` | 2 分鐘 | 每日額度用完後，每段使用仍有的緩衝 |
-| `fadeDurationMs` | 10 分鐘 | 超過額度後，從無到最強的時間；拉長是因為 3 分鐘時一下子就變很濃 |
-| `entryRampMs` | 8 秒 | 每次重新打開留意的 App，從乾淨的畫面慢慢加濃回累積的程度；提醒等加濃完才出現 |
-| `nudgeAtProgress` | 1/2 | 淡化進度到一半時浮出提醒，也就是開始變色約 5 分鐘後；先變色，提醒不急著出現 |
-| `nudgeSnoozeMs` | 5 分鐘 | 按「✕」後暫停多久：淡化、提醒、雨聲全部收掉，時間照算；暫停結束後跟重新打開一樣，8 秒加濃回來再浮出提醒 |
+| `fadeDurationMs` | 3 分鐘 | 超過額度後，從無到最強的時間 |
+| `entryRampMs` | 30 秒 | 每次重新打開留意的 App，從乾淨的畫面慢慢加濃回累積的程度；提醒等加濃完才出現 |
+| `nudgeAtProgress` | 1/2 | 淡化進度到一半時浮出提醒，也就是開始變色約 1 分半後；先變色，提醒不急著出現 |
+| `nudgeSnoozeMs` | 5 分鐘 | 按「✕」後暫停多久：淡化、提醒、雨聲全部收掉，時間照算；暫停結束後跟重新打開一樣，30 秒加濃回來再浮出提醒 |
 | `cooldownMs` | 20 分鐘 | 安靜時間（可調 5～60） |
 | `sessionGapMs` | 10 分鐘 | 離開多久算新的一段使用 |
 | `breathingTimeoutMs` | 15 分鐘 | 練習開著不動多久視為放棄 |
@@ -133,7 +133,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 - **跨日**：日期只往前跑；往回超過一天才視為真正的時鐘重設。時區每次重新讀取。
 - **時鐘保護**：安靜時間、延後提醒的到期時間都有上限；未來的時間戳記（時鐘被調回去）會被丟掉或視為過期。
 - **新的一段使用**：開始計時時，若距離上次使用超過 `sessionGapMs`，清除本段累計。
-- **重新打開時從零加濃**：離開 App 時畫面淡化層 2 秒消失、雨聲 2 秒淡出。`sessionGapMs` 內再打開，累計的淡化程度還在，但以前會一打開就直接跳回原本的濃度。現在記下這一段開始計時的時間（`countingSinceMs`，不存檔），效果乘上 8 秒的 smoothstep，從零慢慢加濃回去，加濃期間每秒 tick；提醒等加濃完才浮出。兩個留意的 App 之間切換不算重新打開。雨聲本來就每次從零淡入 15 秒。
+- **重新打開時從零加濃**：離開 App 時畫面淡化層 2 秒消失、雨聲 2 秒淡出。`sessionGapMs` 內再打開，累計的淡化程度還在，但以前會一打開就直接跳回原本的濃度。現在記下這一段開始計時的時間（`countingSinceMs`，不存檔），效果乘上 30 秒的 smoothstep（0.11.3 前是 8 秒；額度用完後常常進進出出，8 秒時每次回來幾乎立刻回到最濃），從零慢慢加濃回去，加濃期間每秒 tick；提醒等加濃完才浮出。兩個留意的 App 之間切換不算重新打開。雨聲每次從零淡入 90 秒。
 - **螢幕「使用中」的判斷**：只有解鎖後才計時。`SCREEN_ON` 會在鎖定畫面時就送來，不能當作解鎖；`ACTION_USER_PRESENT` 在 Android 17 帶有「延後到 App 活躍才送」的策略，而無障礙服務的程序可能停在快取狀態（實機 `curProcState=16`），結果解鎖廣播永遠送不到，第一次關螢幕之後就再也不計時（v0.10.1 修正的 P0）。現在每個視窗事件都會檢查：引擎仍認為螢幕鎖著、但裝置已亮且已解鎖時（`ScreenPolicy.unlockNotYetSeen`），立即回報螢幕使用中。解鎖後一定有桌面或 App 的視窗事件，所以不依賴任何廣播。`USER_PRESENT` 仍保留，在舊版系統上更早觸發。
 - **留意哪些 App（`SocialAppMatcher`）**：首次啟動只從「可啟動」的 App 裡挑，依官方套件或名稱中的品牌字（YouTube、Instagram、Threads…）判斷，排除 YouTube Music／Studio／Kids 等非動態 App。已停用的官方 App 仍算「已安裝」，以前會被勾選，而實際在用的修改版用戶端（例如 `app.morphe.android.youtube`「YouTube Morphe」）卻沒被留意。既有使用者在 v0.10.1 執行一次修復（`repairWatchedOnce`，旗標 `watched_variants_repaired_v1`）：若某品牌留意的 App 都無法啟動，補上同品牌可啟動的 App；只做一次，之後手動取消不會被加回。
 - **疊在上面的視窗不算換 App**（`ForegroundPolicy.isAppSwitch`）：打字時的自動填入／建議彈窗、聊天泡泡、不在啟用清單裡的鍵盤，都會從別的套件送出 `TYPE_WINDOW_STATE_CHANGED`。以前直接當成換了 App：淡化和提醒突然消失、停止計時，而且一直等到留意的 App 剛好再送一次視窗事件（常常是一兩分鐘後換頁）才恢復。現在只有 activity 來到前景才算換 App：系統送出的 class 是 activity 類別。看得到的套件用 `getActivityInfo` 確認（結果快取）；看不到的套件（套件可見性限制，例如 Google Play 服務）則以 class 是否為框架視窗（`android.*`、`androidx.*`、`com.android.internal.*`、Material）判斷。服務剛連上、還不知道前景時，任何視窗都先採用。
@@ -302,7 +302,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 4. App 重新啟動或 Shizuku 重新連上時，`recover()` 先把清單裡的 App 全部恢復。
 5. 任何一次失敗就進入降級：停止調低並嘗試還原，第一、二層繼續引導；使用者可在設定頁重新連線。
 6. Shizuku 中途停止時無法還原，設定頁會照實提示，Shizuku 重新啟動後一秒內自動還原。
-7. 飽和度量化成 5 一階，十分鐘淡化最多約 20 次指令；所有指令在單一背景執行緒依序執行，且只套用最新的請求。
+7. 飽和度量化成 5 一階，三分鐘淡化最多約 20 次指令；所有指令在單一背景執行緒依序執行，且只套用最新的請求。
 8. 只在功能開啟或清單不為空時才綁定 UserService。
 
 **設定頁狀態**：未安裝 → 未啟動 → 版本太舊 → 未授權 → 已就緒，另有「降級」與「待還原」提示，每個狀態一句說明、一個動作。
@@ -339,7 +339,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 - **變淡時播放**（`FadeSoundController` + `FadeSoundscape`）是視覺效果組合裡的一層，和淡化層收到同樣的淡化程度：
   - 淡化程度大於 0、開關打開、沒有在通話（`MODE_IN_CALL`／`IN_COMMUNICATION`／`RINGTONE`）才播放。
   - 音訊焦點用 `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`，系統自動把前景 App 壓低音量，不會暫停；講話內容（Podcast 等）由系統自行暫停。
-  - 15 秒淡入（音量曲線 0.6 × p²，v0.10.2 前是 0.4），離開時 2 秒淡出，和畫面淡化層的 2 秒消失同步。淡入淡出用實際經過時間計算，不受「移除動畫」設定影響。
+  - 90 秒淡入，約在提醒出現時到最大聲（0.11.3 前是 15 秒，畫面才剛開始變化雨聲就到頂；音量曲線 0.6 × p²，v0.10.2 前是 0.4），離開時 2 秒淡出，和畫面淡化層的 2 秒消失同步。淡入淡出用實際經過時間計算，不受「移除動畫」設定影響。
   - 點提醒時呼叫 `handOffToBreathing()`，改用 3.5 秒淡出，和呼吸畫面約 1 秒的啟動、2.5 秒的環境音淡入交疊。呼吸環境音要焦點時，正在淡出的雨聲不會被截短。
   - 來電或響鈴（`MODE_IN_CALL`、`MODE_IN_COMMUNICATION`、`MODE_RINGTONE`）一律不播；播放中遇到就 2 秒淡出，這一輪淡化不再出聲。第一次要求焦點就被拒絕時，同樣這一輪不再嘗試。
   - **雨聲音量固定**：Android 12 起，App 失去焦點時，系統會把它的媒體播放器在 2 秒內淡出並保持靜音，而且等淡出結束才送出失去焦點的通知。所以以前每滑到一支新 Reel，雨聲就被系統吃掉好幾秒，影片全音量播放，等雨聲要回焦點才又冒出來。系統唯一不淡出、也不自動壓低的內容類型是講話（`CONTENT_TYPE_SPEECH`，也是 `FadeManagerConfiguration` 的預設例外），所以雨聲標成講話、用途仍是媒體（跟著媒體音量）。淡入完成後雨聲一直維持同一個音量；通知音等「可壓低」的焦點變化直接忽略，讓它疊在雨聲上播。

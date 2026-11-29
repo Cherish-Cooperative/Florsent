@@ -291,18 +291,22 @@ Google 要求影片呈現：揭露頁與同意流程、在系統設定中開啟�
 
 ## 版本說明
 
-### 0.11.2（zh-TW）
+### 0.11.3（zh-TW）
+
+封閉測試人員已經裝了 0.11.1，所以這裡只寫 0.11.1 之後的改動。
 
 ```
-・畫面變化放慢很多：從開始到最濃大約 10 分鐘，不會一下子就變很濃
-・提醒改在畫面開始變化約 5 分鐘後才出現
+・離開再回到 App 時，畫面花 30 秒慢慢變回來，不會一回來就變很濃
+・雨聲改成慢慢出來，大約在提醒出現時才到最大聲
+・提醒改在畫面開始變化約 1 分半後出現
 ```
 
-### 0.11.2（en-US）
+### 0.11.3（en-US）
 
 ```
-• The screen now changes much more slowly: about 10 minutes from the first hint to full strength
-• The reminder now appears about five minutes after the screen starts to change
+• Coming back to an app, the screen eases back over 30 seconds instead of snapping to full strength
+• The rain now rises slowly and reaches full volume around when the reminder appears
+• The reminder now appears about a minute and a half after the screen starts to change
 ```
 
 ### 0.11.1（zh-TW）

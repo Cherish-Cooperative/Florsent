@@ -218,8 +218,11 @@ class FadeSoundController(
     }
 
     companion object {
-        /** Rises with the fade rather than starting abruptly. */
-        const val FADE_IN_MS = 15_000L
+        /**
+         * Rises with the fade rather than starting abruptly: full level about when the nudge
+         * appears (half of the 3-minute fade), not 15 s in while the screen is still barely changed.
+         */
+        const val FADE_IN_MS = 90_000L
 
         /** Leaving the app, screen off, preview over; matches the screen clearing (DimOverlayController.EXIT_MS). */
         const val FADE_OUT_MS = 2_000L
