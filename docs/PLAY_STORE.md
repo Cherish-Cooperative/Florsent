@@ -1,6 +1,6 @@
 # Florsent Google Play 上架資料包
 
-這份文件整理上架 Google Play 需要填寫和準備的內容，對應版本 0.11.0（versionCode 15）。商店文字可以直接貼進 Play Console，表單答案附上理由，審核人員或之後接手的人才知道為什麼這樣填。
+這份文件整理上架 Google Play 需要填寫和準備的內容，對應版本 0.11.1（versionCode 16）。商店文字可以直接貼進 Play Console，表單答案附上理由，審核人員或之後接手的人才知道為什麼這樣填。
 
 - 套件名稱：`app.florsent`（上架後不能再改）
 - 介面語言：繁體中文、英文（跟隨系統，或在 App 內「設定 > 進階 > 語言 / Language」切換；Android 13 以上也可在系統的「App 語言」設定）
@@ -290,6 +290,24 @@ Google 要求影片呈現：揭露頁與同意流程、在系統設定中開啟�
 截圖拍攝提醒：用模擬器拍時，可以照 [TECHNICAL.md](TECHNICAL.md) 的方式放入假資料，讓洞察頁和睡前邀請卡有內容。不要用真實使用者的手機截圖。
 
 ## 版本說明
+
+### 0.11.1（zh-TW）
+
+封閉測試人員已經裝了 0.11.0，所以這裡只寫 0.11.0 之後的改動。
+
+```
+・按提醒上的「✕」，畫面變化、提醒和雨聲會一起收起來，5 分鐘後再溫柔提醒一次
+・修正：打字或跳出小視窗時，畫面變化和提醒有時會突然消失、計時中斷
+・提醒在畫面開始變化約 1 分鐘後出現，不急著打擾你
+```
+
+### 0.11.1（en-US）
+
+```
+• Tap “✕” on the reminder and the fade, the reminder and the rain all step aside; it gently returns in 5 minutes
+• Fixed: the fade and the reminder could vanish while typing or when a popup appeared, and timing paused
+• The reminder now appears about a minute after the screen starts to change, without hurrying you
+```
 
 ### 0.11.0（zh-TW）
 

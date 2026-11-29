@@ -32,6 +32,27 @@ object ForegroundPolicy {
         return pkg
     }
 
+    /**
+     * Whether a window event from another package means the user moved to that app, rather than that
+     * app drawing a window over the current one (autofill or suggestion popups while typing, chat
+     * heads, a keyboard that is not in the enabled list). Taking such a window for an app switch
+     * made the fade and the pill vanish mid-use, and they stayed away until the watched app happened
+     * to announce a new screen, often minutes later, with no usage counted meanwhile.
+     *
+     * Only an activity coming to the front is a switch: the system reports it with the activity's
+     * class name. [isActivity] says whether [className] is one of that package's activities, or is
+     * null when Florsent cannot see the package (Android package visibility); then a framework window
+     * class (popup, dialog, input window) is the tell.
+     */
+    fun isAppSwitch(className: CharSequence?, isActivity: Boolean?): Boolean = when (isActivity) {
+        true -> true
+        false -> false
+        null -> className != null && className.isNotEmpty() && frameworkWindowPrefixes.none { className.startsWith(it) }
+    }
+
+    /** Packages of framework window classes: popups, dialogs, bottom sheets, input-method windows. */
+    private val frameworkWindowPrefixes = listOf("android.", "androidx.", "com.android.internal.", "com.google.android.material.")
+
     /** How long after the nudge hands off to Florsent a window event from the app just left is ignored. */
     const val HANDOFF_ECHO_MS = 2_000L
 
