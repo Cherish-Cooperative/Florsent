@@ -293,19 +293,31 @@ Google 要求影片呈現：揭露頁與同意流程、在系統設定中開啟�
 
 ### 0.11.4（zh-TW）
 
-封閉測試人員已經裝了 0.11.1（0.11.3 還沒審完就被 0.11.4 取代），所以這裡寫 0.11.1 之後的所有改動。
+0.11.3 已經通過審核發給測試人員，所以這裡只寫 0.11.3 之後的改動。
 
 ```
 ・提醒橫幅寬一點，呼吸點點變大時左邊不再被切掉
-・離開再回到 App 時，畫面花 30 秒慢慢變回來，不會一回來就變很濃
-・雨聲改成慢慢出來，大約在提醒出現時才到最大聲
-・提醒改在畫面開始變化約 1 分半後出現
 ```
 
 ### 0.11.4（en-US）
 
 ```
 • The reminder is a little wider, and its breathing dot is no longer cut off when it swells
+```
+
+### 0.11.3（zh-TW）
+
+封閉測試人員已經裝了 0.11.1，所以這裡只寫 0.11.1 之後的改動。
+
+```
+・離開再回到 App 時，畫面花 30 秒慢慢變回來，不會一回來就變很濃
+・雨聲改成慢慢出來，大約在提醒出現時才到最大聲
+・提醒改在畫面開始變化約 1 分半後出現
+```
+
+### 0.11.3（en-US）
+
+```
 • Coming back to an app, the screen eases back over 30 seconds instead of snapping to full strength
 • The rain now rises slowly and reaches full volume around when the reminder appears
 • The reminder now appears about a minute and a half after the screen starts to change
