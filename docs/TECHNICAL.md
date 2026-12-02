@@ -110,6 +110,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 | `dailyGraceMs` | 2 分鐘 | 每日額度用完後，每段使用仍有的緩衝 |
 | `fadeDurationMs` | 3 分鐘 | 超過額度後，從無到最強的時間 |
 | `entryRampMs` | 30 秒 | 每次重新打開留意的 App，從乾淨的畫面慢慢加濃回累積的程度；提醒等加濃完才出現 |
+| `leaveGraceMs` | 2 秒 | 從留意的 App 切到其他 App 後，過這麼久還沒回來才算離開（見「離開寬限」） |
 | `nudgeAtProgress` | 1/2 | 淡化進度到一半時浮出提醒，也就是開始變色約 1 分半後；先變色，提醒不急著出現 |
 | `nudgeSnoozeMs` | 5 分鐘 | 按「✕」後暫停多久：淡化、提醒、雨聲全部收掉，時間照算；暫停結束後跟重新打開一樣，30 秒加濃回來再浮出提醒 |
 | `cooldownMs` | 20 分鐘 | 安靜時間（可調 5～60） |
@@ -133,7 +134,15 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 - **跨日**：日期只往前跑；往回超過一天才視為真正的時鐘重設。時區每次重新讀取。
 - **時鐘保護**：安靜時間、延後提醒的到期時間都有上限；未來的時間戳記（時鐘被調回去）會被丟掉或視為過期。
 - **新的一段使用**：開始計時時，若距離上次使用超過 `sessionGapMs`，清除本段累計。
-- **重新打開時從零加濃**：離開 App 時畫面淡化層 2 秒消失、雨聲 2 秒淡出。`sessionGapMs` 內再打開，累計的淡化程度還在，但以前會一打開就直接跳回原本的濃度。現在記下這一段開始計時的時間（`countingSinceMs`，不存檔），效果乘上 30 秒的 smoothstep（0.11.3 前是 8 秒；額度用完後常常進進出出，8 秒時每次回來幾乎立刻回到最濃），從零慢慢加濃回去，加濃期間每秒 tick；提醒等加濃完才浮出。兩個留意的 App 之間切換不算重新打開。雨聲每次從零淡入 90 秒。
+- **離開寬限**（`leaveGraceMs`，2 秒）：從留意的 App 切到沒有留意的 App（包括桌面、手勢預覽、認不出來的系統視窗）時，引擎先把它記成待定（`pendingForeground`、`pendingSinceMs`），`foregroundPackage` 仍是原本的 App。
+  - 寬限期間：畫面、提醒和雨聲維持離開那一刻的樣子，不累計使用時間，也不推進加濃；`isCounting` 仍為 true，所以使用紀錄不會斷成兩段。
+  - 2 秒內切回來：取消待定、恢復計時。`countingSinceMs` 往後移寬限的長度，加濃從停住的地方接著走，不重跑 30 秒。
+  - 2 秒到期：套用待定前景，照離開 App 的流程淡出、結束這段使用紀錄，之後零輪詢。使用紀錄在到期時才結束，所以比引擎累計的用量最多多 2 秒。到期的 tick 來晚了也一樣：下一個事件進來時先結算已到期的待定。
+  - 立即生效、不走寬限：關螢幕、切到 Florsent（`ownPackage`）、切到另一個留意的 App、服務停止（前景未知）。在幾個沒有留意的 App 之間切換，沿用第一次的期限。時鐘被調回去、或該 App 已不再留意時，待定立刻套用。
+  - 待定只在記憶體裡，存檔與還原都會清掉。
+  - 點提醒時的「剛離開的 App」取引擎的 `foregroundPackage`。服務的 `lastForeground` 只用來過濾重複的視窗事件，寬限期間它已經是下一個 App。
+  - 系統介面的忽略清單沒有因此擴大：三星的 Edge Panel（`com.samsung.android.app.cocktailbarservice`）等套件沒有實機事件可以佐證，交給寬限處理。
+- **重新打開時從零加濃**：離開 App（過了離開寬限）時畫面淡化層 2 秒消失、雨聲 2 秒淡出。`sessionGapMs` 內再打開，累計的淡化程度還在，但以前會一打開就直接跳回原本的濃度。現在記下這一段開始計時的時間（`countingSinceMs`，不存檔），效果乘上 30 秒的 smoothstep（0.11.3 前是 8 秒；額度用完後常常進進出出，8 秒時每次回來幾乎立刻回到最濃），從零慢慢加濃回去，加濃期間每秒 tick；提醒等加濃完才浮出。兩個留意的 App 之間切換不算重新打開。雨聲每次從零淡入 90 秒。
 - **螢幕「使用中」的判斷**：只有解鎖後才計時。`SCREEN_ON` 會在鎖定畫面時就送來，不能當作解鎖；`ACTION_USER_PRESENT` 在 Android 17 帶有「延後到 App 活躍才送」的策略，而無障礙服務的程序可能停在快取狀態（實機 `curProcState=16`），結果解鎖廣播永遠送不到，第一次關螢幕之後就再也不計時（v0.10.1 修正的 P0）。現在每個視窗事件都會檢查：引擎仍認為螢幕鎖著、但裝置已亮且已解鎖時（`ScreenPolicy.unlockNotYetSeen`），立即回報螢幕使用中。解鎖後一定有桌面或 App 的視窗事件，所以不依賴任何廣播。`USER_PRESENT` 仍保留，在舊版系統上更早觸發。
 - **留意哪些 App（`SocialAppMatcher`）**：首次啟動只從「可啟動」的 App 裡挑，依官方套件或名稱中的品牌字（YouTube、Instagram、Threads…）判斷，排除 YouTube Music／Studio／Kids 等非動態 App。已停用的官方 App 仍算「已安裝」，以前會被勾選，而實際在用的修改版用戶端（例如 `app.morphe.android.youtube`「YouTube Morphe」）卻沒被留意。既有使用者在 v0.10.1 執行一次修復（`repairWatchedOnce`，旗標 `watched_variants_repaired_v1`）：若某品牌留意的 App 都無法啟動，補上同品牌可啟動的 App；只做一次，之後手動取消不會被加回。
 - **疊在上面的視窗不算換 App**（`ForegroundPolicy.isAppSwitch`）：打字時的自動填入／建議彈窗、聊天泡泡、不在啟用清單裡的鍵盤，都會從別的套件送出 `TYPE_WINDOW_STATE_CHANGED`。以前直接當成換了 App：淡化和提醒突然消失、停止計時，而且一直等到留意的 App 剛好再送一次視窗事件（常常是一兩分鐘後換頁）才恢復。現在只有 activity 來到前景才算換 App：系統送出的 class 是 activity 類別。看得到的套件用 `getActivityInfo` 確認（結果快取）；看不到的套件（套件可見性限制，例如 Google Play 服務）則以 class 是否為框架視窗（`android.*`、`androidx.*`、`com.android.internal.*`、Material）判斷。服務剛連上、還不知道前景時，任何視窗都先採用。
@@ -145,6 +154,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 | 情況 | 下一次 tick |
 |---|---|
 | 螢幕關閉、前景不是留意的 App | 不排程（零輪詢） |
+| 離開寬限中 | 到寬限結束，只排一次（預覽同時進行時仍每秒一次） |
 | 預覽中、淡化進行中 | 1 秒 |
 | 額度內 | 到額度用完的時間，最多 15 秒 |
 | 延後提醒中 | 到延後結束，最多 15 秒 |
@@ -155,7 +165,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 
 ### 持久化
 
-- 只保存需要的欄位（前景 App、螢幕狀態、上次 tick、預覽都不存）。
+- 只保存需要的欄位（前景 App、待定前景、螢幕狀態、上次 tick、預覽都不存）。
 - 例行寫入最多每 30 秒一次，內容沒變就不寫。
 - 切換模式、跨日、安靜時間變動、停止計時（關螢幕、離開 App）時立即寫入。
 - 載入完成前收到的事件會排隊，載入失敗也不會卡住。
@@ -352,7 +362,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 
 | 項目 | 做法 |
 |---|---|
-| 背景喚醒 | 螢幕關閉、非留意的 App 時沒有任何計時器；其他時候依下一個期限排程 |
+| 背景喚醒 | 螢幕關閉、非留意的 App 時沒有任何計時器（離開寬限的 2 秒除外）；其他時候依下一個期限排程 |
 | 無障礙事件 | 只訂閱 `typeWindowStateChanged`；系統介面、權限對話框、分享選單、輸入法不改變前景 |
 | 儲存 | 例行最多 30 秒一次、內容相同不寫、重要時刻立即寫 |
 | 繪圖 | overlay 只改透明度；花在 draw 階段讀取動畫值、零重組 |
@@ -402,7 +412,7 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 ## 編譯與測試
 
 ```sh
-./gradlew testDebugUnitTest      # 208 個 JVM 測試
+./gradlew testDebugUnitTest      # 237 個 JVM 測試
 ./gradlew assembleDebug
 ./gradlew assembleRelease        # 確認 R8 沒有移除 ShellService
 ```
@@ -421,13 +431,13 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
 
 | 測試 | 涵蓋 |
 |---|---|
-| `GuidanceEngineTest`（32） | 額度、淡化、提醒、呼吸、安靜時間、預覽、跨日、時鐘保護、tick 排程 |
+| `GuidanceEngineTest`（46） | 額度、淡化、提醒、呼吸、安靜時間、預覽、跨日、時鐘保護、tick 排程、離開寬限 |
 | `BreathingTimelineTest`（12） | 四種呼吸法、展開連續性、倒數、結束、閉氣時進度環停住 |
-| `ForegroundPolicyTest`（7） | 系統介面、輸入法、自己的 overlay、疊在上面的視窗不算換 App、點提醒後的延遲事件、沒有 USER_PRESENT 也能辨認解鎖 |
+| `ForegroundPolicyTest`（8） | 系統介面、輸入法、自己的 overlay、疊在上面的視窗不算換 App、沒有佐證的三星套件不忽略、點提醒後的延遲事件、沒有 USER_PRESENT 也能辨認解鎖 |
 | `ScreenUnlockRegressionTest`（1） | 重現 Android 17 實機：鎖過一次後不再計時，以及視窗事件回報解鎖後恢復 |
 | `SocialAppMatcherTest`（5） | 停用的官方 App 不勾選、依名稱找到修改版、既有清單修復只補使用者選過的品牌、排除非動態 App |
 | `SaturationPlannerTest`（6）、`SaturationSessionTest`（10） | 量化、還原優先、當機補救、失敗降級 |
-| `GuidanceCoordinatorTest`（7） | 虛擬時間下的零輪詢、每秒淡化、寫入節流、載入前事件排隊 |
+| `GuidanceCoordinatorTest`（10） | 虛擬時間下的零輪詢、每秒淡化、寫入節流、載入前事件排隊、離開寬限只 tick 一次、紀錄不斷、待定不存檔 |
 | `ZenGrayscaleControllerTest`（7） | 第一次同步、遲滯、存取權、失敗不重試 |
 | `ShizukuSaturationTest`（8） | 五種狀態、按需綁定、連線後還原、Shizuku 中途停止、降級與重試 |
 | `BedtimeLearnerTest`（17） | 規律夜晚、冷啟動、鬧鐘與回訊息、真正醒來、影片睡著、夜貓與輪班、程序被殺、停止記錄、中午定案、跨時區、熬夜、加權、時段不追著學習值跑 |
@@ -478,6 +488,8 @@ adb shell dumpsys color_display        # 看 App Saturation 區段
   ```sh
   adb logcat --pid=$(adb shell pidof app.florsent) -s FlorsentDbg
   # effect level=… / window event … / dim attach|detach / service connected|shutdown
+  # window event ignored by policy|as handoff echo … / window over … ignored
+  # leave grace started|still pending|cancelled|ended …
   ```
 
 ## 實機驗證紀錄
@@ -530,6 +542,6 @@ adb shell dumpsys color_display        # 看 App Saturation 區段
 4. **不讓使用者卡在黑白。** 第二、三層的任何改動，都要維持「先記錄再變灰、任何離開都還原、重啟就補救、失敗就降級」，並補上測試。
 5. **時間規則寫在 `domain/`，而且要有單元測試。** 不要在 Android 元件裡寫計時邏輯。
 6. **使用紀錄只在同意後寫入、只存在手機、保存 30 天。** 不記錄留意的 App 以外的套件名稱；學到的時間不能自動改動使用者接受的時段。
-7. **螢幕關閉或不在留意的 App 時零輪詢。**
+7. **螢幕關閉或不在留意的 App 時零輪詢。** 唯一的例外是離開寬限到期的那一次 tick。
 8. **使用者看得到的文字放在 `strings.xml`，中英文同時加**，用詞遵守 [CONTRIBUTING.md](../CONTRIBUTING.md) 的約定，並維持 WCAG AA。
 9. **改了行為就更新文件**：這份文件、README、PRIVACY.md。

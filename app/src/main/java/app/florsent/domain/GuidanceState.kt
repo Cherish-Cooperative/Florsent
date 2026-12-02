@@ -16,6 +16,7 @@ enum class GuidanceMode {
  * protects usage accounting from sleep and clock changes.
  */
 data class GuidanceState(
+    /** The effective foreground app: still the watched app while a departure is pending. */
     val foregroundPackage: String? = null,
     val screenOn: Boolean = true,
     val epochDay: Long = 0,
@@ -41,11 +42,20 @@ data class GuidanceState(
     val bedtimeFades: Int = 0,
     /** When the current stretch of counting began (watched app opened, screen unlocked); not persisted. */
     val countingSinceMs: Long? = null,
+    /**
+     * The unwatched app seen in front since [pendingSinceMs], not yet taken as having left the
+     * watched app (see [GuidanceConfig.leaveGraceMs]). Both are null or both are set; not persisted.
+     */
+    val pendingForeground: String? = null,
+    val pendingSinceMs: Long? = null,
 ) {
     fun isWatched(config: GuidanceConfig): Boolean =
         foregroundPackage != null && foregroundPackage in config.watchedPackages
 
-    /** True while watched-app time is being accumulated. */
+    /**
+     * True while the user is in a watched app. Stays true while a departure is pending (the effect
+     * and the usage record go on), although no time is accumulated then.
+     */
     fun isCounting(config: GuidanceConfig): Boolean = screenOn && isWatched(config)
 }
 

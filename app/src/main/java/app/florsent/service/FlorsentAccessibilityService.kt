@@ -65,6 +65,10 @@ class FlorsentAccessibilityService : AccessibilityService() {
     }
     private var renderJob: Job? = null
     private var ignoredPackages: Set<String> = emptySet()
+    /**
+     * The last app reported to the engine; only filters window events. The app that counts as being in
+     * front is the engine's foregroundPackage, which stays on the watched app during the leave grace.
+     */
     private var lastForeground: String? = null
     private var handoffFrom: String? = null
     private var handoffAtMs = 0L
@@ -177,9 +181,15 @@ class FlorsentAccessibilityService : AccessibilityService() {
         // a foreground app, but moves the reminder out of the way of typing.
         if (event.packageName?.toString() in ignoredPackages) nudge?.onKeyboardShown()
         val pkg = ForegroundPolicy.resolve(event.packageName, event.className, packageName, ignoredPackages)
-            ?: return
+        if (pkg == null) {
+            DebugLog.d { "window event ignored by policy: pkg=${event.packageName} class=${event.className}" }
+            return
+        }
         DebugLog.d { "window event pkg=${event.packageName} class=${event.className} -> $pkg" }
-        if (ForegroundPolicy.isHandoffEcho(pkg, handoffFrom, handoffAtMs, coordinator.now())) return
+        if (ForegroundPolicy.isHandoffEcho(pkg, handoffFrom, handoffAtMs, coordinator.now())) {
+            DebugLog.d { "window event ignored as handoff echo: pkg=$pkg class=${event.className}" }
+            return
+        }
         if (pkg == lastForeground) return
         // A window another app draws over the current one is not a switch (see isAppSwitch). With
         // nothing known yet (service just connected), any app's window is the best guess.
@@ -249,7 +259,9 @@ class FlorsentAccessibilityService : AccessibilityService() {
     }
 
     private fun onNudgeAccepted() {
-        handoffFrom = lastForeground
+        // Not lastForeground: during the leave grace that is already the next app, while the reminder
+        // (and any late window event) still belongs to the watched one.
+        handoffFrom = coordinator.state.value.foregroundPackage
         handoffAtMs = coordinator.now()
         fadeSound?.handOffToBreathing()
         coordinator.dispatch(GuidanceEvent.NudgeAccepted(handoffAtMs))

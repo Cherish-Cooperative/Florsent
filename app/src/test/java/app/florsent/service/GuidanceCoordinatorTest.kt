@@ -26,6 +26,7 @@ import org.junit.Test
 class GuidanceCoordinatorTest {
 
     private val social = "com.instagram.android"
+    private val launcher = "com.sec.android.app.launcher"
     private val config = GuidanceConfig(
         watchedPackages = setOf(social),
         sessionBudgetMs = 5 * MIN,
@@ -150,6 +151,81 @@ class GuidanceCoordinatorTest {
         c.dispatch(GuidanceEvent.NudgeAccepted(c.now()))
         runCurrent()
         assertEquals(app.florsent.domain.GuidanceMode.Breathing, persistence.saves.last().mode)
+    }
+
+    @Test
+    fun `the leave grace runs one tick, then nothing at all`() = runTest {
+        val c = coordinator()
+        runCurrent()
+        c.dispatch(GuidanceEvent.ForegroundChanged(social, c.now()))
+        advanceTimeBy(6 * MIN)
+        runCurrent()
+        val effect = c.effect.value
+        assertTrue(effect.level > 0f)
+
+        c.dispatch(GuidanceEvent.ForegroundChanged(launcher, c.now()))
+        advanceTimeBy(1_999)
+        runCurrent()
+        assertEquals("unchanged during the grace", effect, c.effect.value)
+        assertEquals(social, c.state.value.foregroundPackage)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(launcher, c.state.value.foregroundPackage)
+        assertEquals(0f, c.effect.value.level, 0f)
+
+        val changes = countStateChanges(c)
+        advanceTimeBy(60 * MIN)
+        runCurrent()
+        assertEquals("zero polling afterwards", 0, changes())
+    }
+
+    @Test
+    fun `coming back within the grace keeps one unbroken usage record and an unbroken effect`() = runTest {
+        val c = coordinator()
+        runCurrent()
+        c.dispatch(GuidanceEvent.ForegroundChanged(social, c.now()))
+        advanceTimeBy(7 * MIN)
+        runCurrent()
+        // What the usage log and the effect layers see.
+        val recorded = mutableListOf<String?>()
+        val levels = mutableListOf<Float>()
+        backgroundScope.launch {
+            c.state.collect { recorded += if (it.isCounting(config)) it.foregroundPackage else null }
+        }
+        backgroundScope.launch { c.effect.collect { levels += it.level } }
+        runCurrent()
+
+        c.dispatch(GuidanceEvent.ForegroundChanged(launcher, c.now()))
+        advanceTimeBy(1_500)
+        runCurrent()
+        c.dispatch(GuidanceEvent.ForegroundChanged(social, c.now()))
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(setOf<String?>(social), recorded.toSet())
+        assertEquals(setOf(1f), levels.toSet())
+    }
+
+    @Test
+    fun `a pending departure is neither saved nor restored`() = runTest {
+        val persistence = FakePersistence(
+            GuidanceState(epochDay = DAY_INDEX, pendingForeground = launcher, pendingSinceMs = T0),
+        )
+        val c = coordinator(persistence)
+        runCurrent()
+        assertEquals(null, c.state.value.pendingForeground)
+        assertEquals(null, c.state.value.pendingSinceMs)
+
+        c.dispatch(GuidanceEvent.ForegroundChanged(social, c.now()))
+        advanceTimeBy(6 * MIN)
+        c.dispatch(GuidanceEvent.ForegroundChanged(launcher, c.now()))
+        // A mode change saves immediately, in the middle of the grace.
+        c.dispatch(GuidanceEvent.NudgeAccepted(c.now()))
+        runCurrent()
+        assertEquals(launcher, c.state.value.pendingForeground)
+        assertEquals(app.florsent.domain.GuidanceMode.Breathing, persistence.saves.last().mode)
+        assertTrue(persistence.saves.all { it.pendingForeground == null && it.pendingSinceMs == null })
     }
 
     @Test

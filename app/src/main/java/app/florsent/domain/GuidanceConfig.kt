@@ -17,6 +17,13 @@ data class GuidanceConfig(
      * starts, so opening an app never feels like hitting a wall.
      */
     val dailyGraceMs: Long = 2 * MINUTE_MS,
+    /**
+     * Leaving a watched app for an unwatched one only takes effect after this long, so a glance at
+     * the home screen, a gesture preview or an unknown system window does not restart the guidance.
+     */
+    val leaveGraceMs: Long = 2_000L,
+    /** Florsent itself: opening it always takes effect at once. */
+    val ownPackage: String = "app.florsent",
     /** Over-budget usage needed to go from no effect to full effect. */
     val fadeDurationMs: Long = 3 * MINUTE_MS,
     /**

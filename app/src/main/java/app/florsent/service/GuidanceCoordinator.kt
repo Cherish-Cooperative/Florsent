@@ -7,6 +7,7 @@ import app.florsent.domain.GuidanceEffect
 import app.florsent.domain.GuidanceEngine
 import app.florsent.domain.GuidanceEvent
 import app.florsent.domain.GuidanceState
+import app.florsent.util.DebugLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -32,7 +33,8 @@ import kotlinx.coroutines.launch
  *
  * Power: there is no polling. Ticks are scheduled from [GuidanceEngine.nextTickDelayMs]: every
  * second only while the fade or preview is moving, otherwise at the next deadline (at most every
- * 15 s), and not at all with the screen off or an unwatched app in front.
+ * 15 s), and not at all with the screen off or an unwatched app in front (once the single tick that
+ * ends the leave grace has run).
  */
 class GuidanceCoordinator(
     private val scope: CoroutineScope,
@@ -67,6 +69,8 @@ class GuidanceCoordinator(
                 _state.value = persisted.copy(
                     foregroundPackage = _state.value.foregroundPackage,
                     screenOn = _state.value.screenOn,
+                    pendingForeground = null,
+                    pendingSinceMs = null,
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Could not restore guidance state; starting fresh", e)
@@ -121,8 +125,27 @@ class GuidanceCoordinator(
         val before = _state.value
         _state.value = engine.reduce(before, event, config)
         val after = _state.value
+        logLeaveGrace(before, after, event)
         if (isMilestone(before, after, config)) {
             scope.launch { persist(after.durable()) }
+        }
+    }
+
+    private fun logLeaveGrace(before: GuidanceState, after: GuidanceState, event: GuidanceEvent) {
+        val from = before.pendingForeground
+        val to = after.pendingForeground
+        if (from == to && before.pendingSinceMs == after.pendingSinceMs) return
+        DebugLog.d {
+            val heldMs = before.pendingSinceMs?.let { event.nowMs - it } ?: 0
+            val inTime = heldMs in 0 until config.value.leaveGraceMs
+            val what = when {
+                from == null -> "started: ${before.foregroundPackage} -> $to"
+                to != null -> "still pending: $from -> $to"
+                after.foregroundPackage == before.foregroundPackage && inTime ->
+                    "cancelled: back in ${after.foregroundPackage} from $from"
+                else -> "ended: ${before.foregroundPackage} -> ${after.foregroundPackage} (pending was $from)"
+            }
+            "leave grace $what, held ${heldMs}ms, by ${event::class.simpleName}"
         }
     }
 
@@ -152,6 +175,8 @@ class GuidanceCoordinator(
         screenOn = true,
         lastTickAtMs = null,
         countingSinceMs = null,
+        pendingForeground = null,
+        pendingSinceMs = null,
         previewStartedAtMs = null,
         breathingFromPreview = false,
     )

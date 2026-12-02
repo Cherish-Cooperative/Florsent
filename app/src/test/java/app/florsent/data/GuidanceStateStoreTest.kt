@@ -35,6 +35,8 @@ class GuidanceStateStoreTest {
             cooldownUntilMs = 2_000,
             nudgeSnoozedUntilMs = 700,
             previewStartedAtMs = 800,
+            pendingForeground = "com.android.chrome",
+            pendingSinceMs = 900,
         )
         GuidanceStateStore(testPreferences(tmp.root, scope)).save(saved)
 
@@ -46,7 +48,14 @@ class GuidanceStateStoreTest {
         ).load()
 
         assertEquals(
-            saved.copy(foregroundPackage = null, screenOn = true, lastTickAtMs = null, previewStartedAtMs = null),
+            saved.copy(
+                foregroundPackage = null,
+                screenOn = true,
+                lastTickAtMs = null,
+                previewStartedAtMs = null,
+                pendingForeground = null,
+                pendingSinceMs = null,
+            ),
             loaded,
         )
     }

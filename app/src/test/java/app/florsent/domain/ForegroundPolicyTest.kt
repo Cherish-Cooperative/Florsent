@@ -61,6 +61,21 @@ class ForegroundPolicyTest {
     }
 
     @Test
+    fun `packages without solid evidence are not ignored but left to the leave grace`() {
+        // Edge panels also have full-screen settings; the launcher hosts the gesture preview.
+        assertEquals(
+            "com.samsung.android.app.cocktailbarservice",
+            resolve("com.samsung.android.app.cocktailbarservice"),
+        )
+        assertEquals("com.sec.android.app.launcher", resolve("com.sec.android.app.launcher"))
+        assertNull("Samsung's shade is SystemUI", resolve("com.android.systemui", "android.widget.FrameLayout"))
+        assertFalse(
+            "a panel drawn over the app is no switch either way",
+            ForegroundPolicy.isAppSwitch("android.widget.FrameLayout", isActivity = false),
+        )
+    }
+
+    @Test
     fun `a late event from the app just left is ignored for two seconds only`() {
         val yt = "com.google.android.youtube"
         assertTrue(ForegroundPolicy.isHandoffEcho(yt, yt, leftAtMs = 1_000, nowMs = 1_000))

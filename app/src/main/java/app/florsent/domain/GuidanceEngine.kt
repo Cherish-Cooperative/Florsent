@@ -22,19 +22,27 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
 
     fun reduce(state: GuidanceState, event: GuidanceEvent, config: GuidanceConfig): GuidanceState {
         val now = event.nowMs
-        val wasCounting = state.isCounting(config)
+        // A departure whose grace has run out happened before this event, even if its tick is late.
+        val settled = state.expirePendingForeground(now, config)
+        val wasCounting = settled.isCounting(config)
 
         // Account for the time since the previous event under the *previous* foreground app (and the
         // previous day), then roll over the day.
-        var s = state.rollBedtime(now, config).accumulate(now, config).rollDay(now).expireTimers(now, config)
+        var s = settled.rollBedtime(now, config).accumulate(now, config).rollDay(now).expireTimers(now, config)
 
         s = when (event) {
             is ForegroundChanged -> {
-                val moved = s.copy(foregroundPackage = event.packageName)
-                // Going back to a watched app abandons an unfinished breathing session.
-                if (moved.mode == GuidanceMode.Breathing && moved.isWatched(config)) moved.toTracking(now) else moved
+                if (s.isTentativeLeave(event.packageName, config)) {
+                    // Hopping between unwatched apps keeps the first deadline.
+                    s.copy(pendingForeground = event.packageName, pendingSinceMs = s.pendingSinceMs ?: now)
+                } else {
+                    val moved = s.resumeEntryRamp(now)
+                        .copy(foregroundPackage = event.packageName, pendingForeground = null, pendingSinceMs = null)
+                    // Going back to a watched app abandons an unfinished breathing session.
+                    if (moved.mode == GuidanceMode.Breathing && moved.isWatched(config)) moved.toTracking(now) else moved
+                }
             }
-            is ScreenChanged -> s.copy(screenOn = event.on)
+            is ScreenChanged -> (if (event.on) s else s.commitPendingForeground()).copy(screenOn = event.on)
             is Tick -> s
             is NudgeAccepted -> s.copy(
                 mode = GuidanceMode.Breathing,
@@ -82,9 +90,11 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
             return GuidanceEffect.None
         }
         // "✕" means "not now": the screen clears completely (tint, pill and rain) until the pause ends.
-        if (nowMs < state.nudgeSnoozedUntilMs) return GuidanceEffect.None
+        // While a departure is pending the screen stays exactly as it was when the app was left.
+        val at = state.pendingSinceMs ?: nowMs
+        if (at < state.nudgeSnoozedUntilMs) return GuidanceEffect.None
         val progress = fadeProgress(state, config)
-        val entry = entryRamp(state, config, nowMs)
+        val entry = entryRamp(state, config, at)
         return GuidanceEffect(
             level = Easing.smoothstep(progress) * entry,
             showNudge = entry >= 1f && progress >= config.nudgeAtProgress,
@@ -108,18 +118,23 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
 
     /** Whether the runtime should send [Tick] events at all. */
     fun needsTick(state: GuidanceState, config: GuidanceConfig): Boolean =
-        state.previewStartedAtMs != null || state.isCounting(config)
+        state.previewStartedAtMs != null || state.pendingSinceMs != null || state.isCounting(config)
 
     /**
      * How long the runtime may sleep before the next [Tick], or null when nothing is time-dependent
-     * (screen off, unwatched app). Ticks run every second only while something visibly changes (the
-     * fade or the preview); otherwise the runtime sleeps until the next deadline (budget reached,
-     * snooze or cooldown over), capped at [GuidanceConfig.maxTickIntervalMs]. Usage accounting is
+     * (screen off, unwatched app once the leave grace is over). Ticks run every second only while
+     * something visibly changes (the fade or the preview); otherwise the runtime sleeps until the next
+     * deadline (budget reached, snooze, cooldown or leave grace over), capped at [GuidanceConfig.maxTickIntervalMs]. Usage accounting is
      * exact either way because each tick adds the real elapsed time.
      */
     fun nextTickDelayMs(state: GuidanceState, config: GuidanceConfig, nowMs: Long): Long? {
         if (!needsTick(state, config)) return null
-        if (state.previewStartedAtMs != null) return FAST_TICK_MS
+        val toLeave = state.pendingSinceMs?.let {
+            (it + config.leaveGraceMs - nowMs).coerceIn(1L, maxOf(1L, config.leaveGraceMs))
+        }
+        if (state.previewStartedAtMs != null) return minOf(FAST_TICK_MS, toLeave ?: FAST_TICK_MS)
+        // Nothing accumulates or moves while a departure is pending; only its deadline matters.
+        if (toLeave != null) return toLeave
         val untilDeadline = when (state.mode) {
             GuidanceMode.Cooldown -> state.cooldownUntilMs - nowMs
             GuidanceMode.Breathing -> config.maxTickIntervalMs
@@ -197,7 +212,7 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
     private fun GuidanceState.accumulate(now: Long, config: GuidanceConfig): GuidanceState {
         val last = lastTickAtMs
         val base = copy(lastTickAtMs = now)
-        if (last == null || !isCounting(config)) return base
+        if (last == null || pendingSinceMs != null || !isCounting(config)) return base
         val delta = (now - last).coerceIn(0, config.maxTickGapMs)
         if (delta == 0L) return base
 
@@ -276,6 +291,33 @@ class GuidanceEngine(private val zone: () -> ZoneId = ZoneId::systemDefault) {
         if (s.modeSinceMs > now) s = s.copy(modeSinceMs = now)
         s.previewStartedAtMs?.let { if (it > now) s = s.copy(previewStartedAtMs = null) }
         return s
+    }
+
+    /**
+     * Whether [packageName] coming to the front is only a possible departure from the watched app.
+     * Another watched app, Florsent itself, and "unknown" (the service stopping) take effect at once.
+     */
+    private fun GuidanceState.isTentativeLeave(packageName: String?, config: GuidanceConfig): Boolean =
+        config.leaveGraceMs > 0 && isCounting(config) && packageName != null &&
+            packageName != config.ownPackage && packageName !in config.watchedPackages
+
+    private fun GuidanceState.commitPendingForeground(): GuidanceState =
+        if (pendingSinceMs == null) this
+        else copy(foregroundPackage = pendingForeground, pendingForeground = null, pendingSinceMs = null)
+
+    /** Also commits when the clock went back, or the app stopped being watched meanwhile. */
+    private fun GuidanceState.expirePendingForeground(now: Long, config: GuidanceConfig): GuidanceState {
+        val since = pendingSinceMs ?: return this
+        val waiting = isCounting(config) && now - since in 0 until config.leaveGraceMs
+        return if (waiting) this else commitPendingForeground()
+    }
+
+    /** Coming back within the grace: the build-up continues from where it was held, with no jump. */
+    private fun GuidanceState.resumeEntryRamp(now: Long): GuidanceState {
+        val left = pendingSinceMs ?: return this
+        val since = countingSinceMs ?: return this
+        val rampStart = maxOf(since, nudgeSnoozedUntilMs)
+        return if (rampStart <= left) copy(countingSinceMs = rampStart + (now - left)) else this
     }
 
     private fun GuidanceState.resetSessionIfStale(now: Long, config: GuidanceConfig): GuidanceState {

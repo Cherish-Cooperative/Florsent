@@ -593,6 +593,221 @@ class GuidanceEngineTest {
         assertTrue("usage kept across the backwards date change", s.dailyUsedMs >= usedBefore)
     }
 
+    /** Watched app in the middle of the fade, entry ramp long finished. */
+    private fun fading(cfg: GuidanceConfig = config) = Harness(cfg = cfg).apply {
+        open(social)
+        advance(11 * MIN + 30_000)
+        assertTrue(effect.showNudge)
+    }
+
+    @Test
+    fun `back within two seconds keeps the effect, stops the clock meanwhile and does not restart the ramp`() {
+        val h = fading()
+        val before = h.effect
+        val since = h.state.countingSinceMs
+        val used = h.state.sessionUsedMs
+        val daily = h.state.dailyUsedMs
+
+        h.open(other)
+        assertEquals("nothing moves on screen", before, h.effect)
+        assertEquals(social, h.state.foregroundPackage)
+        assertEquals(other, h.state.pendingForeground)
+        assertTrue("the usage record goes on", h.state.isCounting(h.config))
+        h.advance(1_999)
+        assertEquals(before, h.effect)
+
+        h.open(social)
+        assertEquals(before, h.effect)
+        assertEquals(null, h.state.pendingForeground)
+        assertEquals(null, h.state.pendingSinceMs)
+        assertEquals("the grace is not usage", used, h.state.sessionUsedMs)
+        assertEquals(daily, h.state.dailyUsedMs)
+        assertTrue("no new 30 s build-up", h.engine.entryRamp(h.state, h.config, h.now) >= 1f)
+        assertEquals(since!! + 1_999, h.state.countingSinceMs)
+
+        h.advance(1_000)
+        assertEquals("the clock runs again", used + 1_000, h.state.sessionUsedMs)
+        assertTrue(h.effect.level >= before.level)
+    }
+
+    @Test
+    fun `the grace ends after two seconds, then everything is as if the app had been left`() {
+        val h = fading()
+        val used = h.state.sessionUsedMs
+
+        h.open(other)
+        h.advance(2_000)
+
+        assertEquals(other, h.state.foregroundPackage)
+        assertEquals(null, h.state.pendingForeground)
+        assertEquals(null, h.state.countingSinceMs)
+        assertEquals(used, h.state.sessionUsedMs)
+        assertEquals(GuidanceEffect.None, h.effect)
+        assertFalse(h.engine.needsTick(h.state, h.config))
+        assertEquals("back to zero polling", null, h.engine.nextTickDelayMs(h.state, h.config, h.now))
+
+        h.open(social)
+        assertEquals("a real return builds up from nothing", 0f, h.effect.level, 0f)
+    }
+
+    @Test
+    fun `a late tick does not extend the grace`() {
+        val h = fading()
+        val used = h.state.sessionUsedMs
+        h.open(other)
+        h.now += 10_000 // no tick ran
+        h.open(social)
+
+        assertEquals(used, h.state.sessionUsedMs)
+        assertEquals("this was a real return", 0f, h.effect.level, 0f)
+        assertEquals(h.now, h.state.countingSinceMs)
+    }
+
+    @Test
+    fun `a build-up in progress is held during the grace and continues without a jump`() {
+        val h = fading()
+        h.open(other)
+        h.advance(20_000)
+        h.open(social)
+        h.advance(4_000) // half of the 8 s ramp
+        val ramp = h.engine.entryRamp(h.state, h.config, h.now)
+        val level = h.effect.level
+
+        h.open(other)
+        h.advance(1_500)
+        assertEquals(level, h.effect.level, 0f)
+        h.open(social)
+        assertEquals(level, h.effect.level, 0.0001f)
+        assertEquals(ramp, h.engine.entryRamp(h.state, h.config, h.now), 0.0001f)
+    }
+
+    @Test
+    fun `a build-up after a snooze is also held during the grace`() {
+        val h = fading()
+        h.send { NudgeDismissed(it) }
+        h.advance(1 * MIN + 4_000)
+        val level = h.effect.level
+        assertTrue(level > 0f)
+        h.open(other)
+        h.advance(1_500)
+        h.open(social)
+        assertEquals(level, h.effect.level, 0.0001f)
+    }
+
+    @Test
+    fun `hopping between unwatched apps keeps the first deadline`() {
+        val h = fading()
+        h.open(other)
+        h.advance(1_500)
+        h.open("com.android.settings")
+        assertEquals(500L, h.engine.nextTickDelayMs(h.state, h.config, h.now))
+        h.advance(500)
+        assertEquals("com.android.settings", h.state.foregroundPackage)
+        assertEquals(GuidanceEffect.None, h.effect)
+    }
+
+    @Test
+    fun `opening Florsent takes effect at once, also during the grace`() {
+        val direct = fading()
+        direct.open("app.florsent")
+        assertEquals(GuidanceEffect.None, direct.effect)
+        assertEquals("app.florsent", direct.state.foregroundPackage)
+
+        val pending = fading()
+        pending.open(other)
+        pending.advance(1_000)
+        pending.open("app.florsent")
+        assertEquals("app.florsent", pending.state.foregroundPackage)
+        assertEquals(null, pending.state.pendingSinceMs)
+        assertEquals(GuidanceEffect.None, pending.effect)
+    }
+
+    @Test
+    fun `another watched app takes effect at once, also during the grace`() {
+        val second = "com.facebook.katana"
+        val h = fading(config.copy(watchedPackages = setOf(social, second)))
+        val level = h.effect.level
+        h.open(other)
+        h.advance(1_000)
+        h.open(second)
+        assertEquals(second, h.state.foregroundPackage)
+        assertEquals(second, h.effect.targetPackage)
+        assertEquals(null, h.state.pendingSinceMs)
+        assertEquals(level, h.effect.level, 0.0001f)
+    }
+
+    @Test
+    fun `the screen going off ends the grace at once`() {
+        val h = fading()
+        val used = h.state.sessionUsedMs
+        h.open(other)
+        h.advance(1_000)
+        h.send { ScreenChanged(false, it) }
+        assertEquals(other, h.state.foregroundPackage)
+        assertEquals(null, h.state.pendingSinceMs)
+        assertEquals(GuidanceEffect.None, h.effect)
+        assertEquals(null, h.engine.nextTickDelayMs(h.state, h.config, h.now))
+
+        h.send { ScreenChanged(true, it) }
+        assertEquals(GuidanceEffect.None, h.effect)
+        assertEquals(used, h.state.sessionUsedMs)
+    }
+
+    @Test
+    fun `an unknown foreground (service stopping) takes effect at once`() {
+        val h = fading()
+        h.open(other)
+        h.open(null)
+        assertEquals(null, h.state.foregroundPackage)
+        assertEquals(null, h.state.pendingSinceMs)
+        assertEquals(GuidanceEffect.None, h.effect)
+    }
+
+    @Test
+    fun `there is no grace between unwatched apps or with the screen off`() {
+        val h = Harness()
+        h.open(other)
+        h.open("com.android.settings")
+        assertEquals("com.android.settings", h.state.foregroundPackage)
+        assertEquals(null, h.state.pendingSinceMs)
+
+        h.open(social)
+        h.send { ScreenChanged(false, it) }
+        h.open(other)
+        assertEquals(other, h.state.foregroundPackage)
+        assertEquals(null, h.state.pendingSinceMs)
+    }
+
+    @Test
+    fun `moving the clock back or no longer watching the app ends the grace`() {
+        val clock = fading()
+        clock.open(other)
+        clock.now -= 1 * MIN
+        clock.send { Tick(it) }
+        assertEquals(other, clock.state.foregroundPackage)
+
+        val unwatched = fading()
+        unwatched.open(other)
+        unwatched.config = config.copy(watchedPackages = emptySet())
+        unwatched.advance(1_000)
+        assertEquals(other, unwatched.state.foregroundPackage)
+        assertEquals(null, unwatched.state.pendingSinceMs)
+    }
+
+    @Test
+    fun `tapping the nudge during the grace still leads into breathing`() {
+        val h = fading()
+        h.open(other)
+        h.advance(500)
+        assertEquals("the engine's foreground is still the app being left", social, h.state.foregroundPackage)
+        h.send { NudgeAccepted(it) }
+        h.advance(500)
+        h.open("app.florsent")
+        assertEquals(GuidanceMode.Breathing, h.state.mode)
+        assertEquals("app.florsent", h.state.foregroundPackage)
+        assertEquals(GuidanceEffect.None, h.effect)
+    }
+
     @Test
     fun `smoothstep is clamped and symmetric`() {
         assertEquals(0f, Easing.smoothstep(-1f), 0f)
