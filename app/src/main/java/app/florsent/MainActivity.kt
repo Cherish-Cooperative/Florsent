@@ -16,7 +16,8 @@ import app.florsent.ui.FlorsentAppUi
 import app.florsent.ui.Route
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.florsent.ui.theme.FlorsentTheme
-import app.florsent.util.SystemSettings
+import app.florsent.ui.guide.GuideKind
+import app.florsent.ui.guide.PermissionGuide
 
 class MainActivity : ComponentActivity() {
 
@@ -46,7 +47,7 @@ class MainActivity : ComponentActivity() {
                     requestedRoute = requestedRoute,
                     onRouteConsumed = { requestedRoute = null },
                     onStartPreview = { moveTaskToBack(true) },
-                    onOpenAccessibilitySettings = { SystemSettings.openAccessibility(this) },
+                    onOpenAccessibilitySettings = { PermissionGuide.open(this, GuideKind.Accessibility) },
                     onLeavePhone = {
                         // Back to the home screen, then the screen goes off: after unlocking, the
                         // phone opens where life left off, not on Florsent.
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back in Florsent: the floating settings guide has done its job (or was abandoned).
+        PermissionGuide.dismiss()
         // Coming back to Florsent ends a running preview (the preview itself sends us to the
         // background, hence the grace period).
         val guidance = appContainer.guidance

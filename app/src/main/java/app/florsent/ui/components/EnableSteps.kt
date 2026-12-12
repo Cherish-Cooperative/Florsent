@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.florsent.R
+import app.florsent.ui.guide.GuideKind
+import app.florsent.ui.guide.PermissionGuide
 import app.florsent.util.SystemSettings
 
 /** Where to find Florsent's switch once the accessibility settings are open, for this phone's skin. */
@@ -37,7 +39,7 @@ fun RestrictedSettingsHint(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(onClick = { SystemSettings.openAppInfo(context) }) {
+        TextButton(onClick = { PermissionGuide.open(context, GuideKind.RestrictedSettings) }) {
             Text(stringResource(R.string.enable_open_app_info))
         }
     }

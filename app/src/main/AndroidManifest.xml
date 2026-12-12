@@ -37,6 +37,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Floating setup guide: a picture-in-picture card over system settings pages. -->
+        <activity
+            android:name=".ui.guide.GuideActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/guide_title"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="app.florsent.guide"
+            android:theme="@style/Theme.Florsent.Guide" />
+
         <service
             android:name=".service.FlorsentAccessibilityService"
             android:exported="true"

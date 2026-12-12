@@ -406,6 +406,12 @@ GuidanceCoordinator.dispatch()  ──►  GuidanceEngine.reduce(state, event, c
   - 三星 One UI 把下載的無障礙服務放在「協助工具 › 已安裝的應用程式」（部分機型叫「已安裝的服務」），沒有公開 intent 可以直達，所以 `Build.MANUFACTURER == samsung` 時顯示三星的步驟。各家都附「在設定搜尋欄輸入 Florsent」當最後的辦法。
   - 受限制的設定：Android 13 起，從 APK 檔安裝（`packageSource` 為 LOCAL_FILE 或 DOWNLOADED_FILE）的 App，無障礙開關會變灰。只有這種安裝來源才顯示「App 資訊 › ⋮ › 允許受限制的設定」的說明和按鈕；Play、Galaxy Store、adb 安裝不受影響。
   - 零打擾存取：開 `ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`，說明附上找不到清單時要搜尋的字（三星是「勿擾」，其他是「零打擾」）。
+- **浮動設定小幫手（`ui/guide/`）**：跳到上面這些設定頁時，同時開 `GuideActivity` 並立刻縮成子母畫面（PiP），在右下角播一段迷你設定頁加手指點擊的動畫，告訴使用者下一步點哪裡。
+  - 為什麼用 PiP：Florsent 沒有 `SYSTEM_ALERT_WINDOW`，而且無障礙頁會設 hide-non-system-overlays，就算有也會被藏起來。Android 11 起背景 App 不能顯示自訂 Toast。透明 Activity 一碰到設定換頁就會被蓋住。PiP 不需要權限，設定換頁時也會一直浮在上面，使用者還能拖走或甩掉。
+  - 啟動順序是 `startActivities(設定頁, GuideActivity)`。設定頁照舊開在 Florsent 自己的 task，小卡開在自己的 task（`app.florsent.guide`）。設定頁不能加 `NEW_TASK`：系統裡已經有設定的 task 時，只會把它帶回上次停的頁面。
+  - Android 的 PiP 固定出現在右下角，面積也差不多固定，App 能決定的只有長寬比。無障礙的警告對話框把「允許／拒絕」做成置中的整排按鈕，所以無障礙用直的 5:6 小卡，停在按鈕文字右邊。零打擾和 App 資訊的對話框把按鈕放在右邊、畫面中間偏下，所以用橫的 3:2 小卡，停在按鈕下面。
+  - 小卡每 0.6 秒檢查一次權限（無障礙看 `enabled_accessibility_services`，零打擾看 `isNotificationPolicyAccessGranted`）。開好就顯示「開好了」，1.4 秒後帶使用者回 Florsent，onboarding 和設定頁原本的偵測會接著往下走。另外遇到這些情況也會關掉：回到 Florsent（`MainActivity.onResume`）、2 分鐘逾時（頂端進度條會倒數）、按 PiP 的 ✕、甩掉小卡。按 PiP 的「展開」則直接回 Florsent。「受限制的設定」沒有公開的 API 可以檢查，只靠逾時或回到 App 關閉。
+  - 沒有 PiP 的情況（低記憶體手機，或使用者在「特殊應用程式存取權」關掉 Florsent 的子母畫面），或權限已經開著時，就照舊只開設定頁。
 - 使用紀錄（`files/usage/`）需要使用者同意、保存 30 天，可在「設定 > 進階」關閉或清除；沒有權限變動，也不離開手機。
 - 任何權限或資料處理的變動，都要同步更新 [PRIVACY.md](../PRIVACY.md)。
 

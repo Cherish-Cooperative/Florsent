@@ -27,27 +27,50 @@ object SystemSettings {
     /** One UI lists downloaded accessibility services under Accessibility › Installed apps. */
     val isSamsung: Boolean get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
-    fun openAccessibility(context: Context): Boolean {
+    fun openAccessibility(context: Context): Boolean = launch(context, *accessibilityIntents(context).toTypedArray())
+
+    /** The Do Not Disturb (Modes) access list; some skins only have it under Special app access. */
+    fun openZenAccess(context: Context): Boolean = launch(context, *zenAccessIntents().toTypedArray())
+
+    /** Florsent's App info page, where "Allow restricted settings" lives (⋮ menu). */
+    fun openAppInfo(context: Context): Boolean = launch(context, *appInfoIntents(context).toTypedArray())
+
+    /** The accessibility list, scrolled to Florsent where Settings supports it; then Settings home. */
+    fun accessibilityIntents(context: Context): List<Intent> {
         val key = ComponentName(context, FlorsentAccessibilityService::class.java).flattenToString()
         val highlight = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .putExtra(EXTRA_FRAGMENT_ARG_KEY, key)
             .putExtra(EXTRA_SHOW_FRAGMENT_ARGUMENTS, Bundle().apply { putString(EXTRA_FRAGMENT_ARG_KEY, key) })
-        return launch(context, highlight, Intent(Settings.ACTION_SETTINGS))
+        return listOf(highlight, Intent(Settings.ACTION_SETTINGS))
     }
 
-    /** The Do Not Disturb (Modes) access list; some skins only have it under Special app access. */
-    fun openZenAccess(context: Context): Boolean = launch(
-        context,
-        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
-        Intent(Settings.ACTION_SETTINGS),
-    )
+    fun zenAccessIntents(): List<Intent> =
+        listOf(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
 
-    /** Florsent's App info page, where "Allow restricted settings" lives (⋮ menu). */
-    fun openAppInfo(context: Context): Boolean = launch(
-        context,
+    fun appInfoIntents(context: Context): List<Intent> = listOf(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
         Intent(Settings.ACTION_SETTINGS),
     )
+
+    /** Whether Florsent's service is switched on in Settings (it may still be binding). */
+    fun isAccessibilityServiceOn(context: Context): Boolean = isServiceListed(
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+        ComponentName(context, FlorsentAccessibilityService::class.java),
+    )
+
+    /** Parses the colon-separated `enabled_accessibility_services` value; short and full class names both count. */
+    internal fun isServiceListed(setting: String?, component: ComponentName): Boolean =
+        isServiceListed(setting, component.packageName, component.className)
+
+    internal fun isServiceListed(setting: String?, packageName: String, className: String): Boolean {
+        if (setting.isNullOrBlank()) return false
+        return setting.split(':').any { entry ->
+            val parts = entry.trim().split('/')
+            if (parts.size != 2 || !parts[0].equals(packageName, ignoreCase = true)) return@any false
+            val cls = if (parts[1].startsWith(".")) packageName + parts[1] else parts[1]
+            cls.equals(className, ignoreCase = true)
+        }
+    }
 
     /**
      * Android 13+ greys out the accessibility switch ("Restricted setting") for apps installed from a
@@ -64,7 +87,7 @@ object SystemSettings {
     }
 
     /** Starts the first intent the phone can handle. */
-    private fun launch(context: Context, vararg intents: Intent): Boolean {
+    fun launch(context: Context, vararg intents: Intent): Boolean {
         for (intent in intents) {
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {

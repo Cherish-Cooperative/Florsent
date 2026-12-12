@@ -273,4 +273,30 @@
     <!-- Accessibility service -->
     <string name="accessibility_service_label">Florsent Gentle Guidance</string>
     <string name="accessibility_service_description">Only used to know which app you\'re using, so Florsent can count time, fade the screen, show reminders, turn the screen off when you tap “Back to life”, and keep 30 days of usage sessions and screen-on times on this phone to learn your rhythm. It never reads screen content or what you type, and your data never leaves this phone</string>
+    <!-- Floating setup guide (picture-in-picture card over system settings) -->
+    <string name="guide_title">Setup guide</string>
+    <string name="guide_close">Close guide</string>
+    <string name="guide_done">All set</string>
+    <string name="guide_done_hint">Taking you back to Florsent</string>
+    <string name="guide_step_find_service">Under “Downloaded apps”, tap “%s”</string>
+    <string name="guide_step_turn_on">Turn on “Use %s”</string>
+    <string name="guide_step_allow">When asked, tap “Allow”</string>
+    <string name="guide_step_samsung_installed">Tap “Installed apps” (“Installed services” on some models)</string>
+    <string name="guide_step_tap_service">Tap “%s”</string>
+    <string name="guide_step_zen_find">Find %s in the list and tap it</string>
+    <string name="guide_step_turn_on_switch">Turn on the switch</string>
+    <string name="guide_step_restricted_menu">Tap ⋮ at the top right</string>
+    <string name="guide_step_restricted_allow">Choose “Allow restricted settings”, then come back</string>
+    <string name="guide_mock_accessibility">Accessibility</string>
+    <string name="guide_mock_accessibility_samsung">Accessibility</string>
+    <string name="guide_mock_downloaded_apps">Downloaded apps</string>
+    <string name="guide_mock_installed_apps">Installed apps</string>
+    <string name="guide_mock_use_service">Use %s</string>
+    <string name="guide_mock_allow_question">Allow %s?</string>
+    <string name="guide_mock_allow">Allow</string>
+    <string name="guide_mock_deny">Deny</string>
+    <string name="guide_mock_zen_access">Do Not Disturb access</string>
+    <string name="guide_mock_allow_zen">Allow Do Not Disturb access</string>
+    <string name="guide_mock_app_info">App info</string>
+    <string name="guide_mock_allow_restricted">Allow restricted settings</string>
 </resources>

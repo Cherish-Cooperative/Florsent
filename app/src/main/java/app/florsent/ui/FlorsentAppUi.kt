@@ -29,7 +29,8 @@ import app.florsent.AppContainer
 import app.florsent.data.UserSettings
 import app.florsent.domain.GuidanceEvent
 import app.florsent.service.audio.BreathingSoundscape
-import app.florsent.util.SystemSettings
+import app.florsent.ui.guide.GuideKind
+import app.florsent.ui.guide.PermissionGuide
 import app.florsent.ui.apps.LocalIconPeek
 import app.florsent.ui.apps.WatchedAppsScreen
 import app.florsent.ui.apps.WatchedAppsViewModel
@@ -254,7 +255,7 @@ fun FlorsentAppUi(
                             vm = vm,
                             onBack = back,
                             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
-                            onOpenZenAccessSettings = { SystemSettings.openZenAccess(context) },
+                            onOpenZenAccessSettings = { PermissionGuide.open(context, GuideKind.ZenAccess) },
                         )
                         else -> SettingsHomeScreen(
                             state = state,

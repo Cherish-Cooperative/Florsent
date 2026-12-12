@@ -267,4 +267,30 @@
     <!-- Accessibility service -->
     <string name="accessibility_service_label">Florsent 漸進引導</string>
     <string name="accessibility_service_description">只用來知道你正在用哪個 App，計時、顯示淡化和提醒、在你按下「回到生活」時關掉螢幕，並在手機上保存 30 天的使用時段與螢幕開關時間來學習作息。不讀取畫面內容或你輸入的文字，資料不會離開這支手機</string>
+    <!-- 浮動設定小幫手（子母畫面小卡，浮在系統設定上） -->
+    <string name="guide_title">設定小幫手</string>
+    <string name="guide_close">關閉小幫手</string>
+    <string name="guide_done">開好了</string>
+    <string name="guide_done_hint">正在帶你回到 Florsent</string>
+    <string name="guide_step_find_service">在「已下載的應用程式」底下點「%s」</string>
+    <string name="guide_step_turn_on">打開「使用 %s」的開關</string>
+    <string name="guide_step_allow">跳出詢問時點「允許」</string>
+    <string name="guide_step_samsung_installed">點「已安裝的應用程式」（有些機型叫「已安裝的服務」）</string>
+    <string name="guide_step_tap_service">點「%s」</string>
+    <string name="guide_step_zen_find">在清單裡找到 %s，點進去</string>
+    <string name="guide_step_turn_on_switch">打開開關</string>
+    <string name="guide_step_restricted_menu">點右上角的 ⋮</string>
+    <string name="guide_step_restricted_allow">選「允許受限制的設定」，再回來開啟</string>
+    <string name="guide_mock_accessibility">無障礙</string>
+    <string name="guide_mock_accessibility_samsung">協助工具</string>
+    <string name="guide_mock_downloaded_apps">已下載的應用程式</string>
+    <string name="guide_mock_installed_apps">已安裝的應用程式</string>
+    <string name="guide_mock_use_service">使用 %s</string>
+    <string name="guide_mock_allow_question">要允許「%s」嗎？</string>
+    <string name="guide_mock_allow">允許</string>
+    <string name="guide_mock_deny">拒絕</string>
+    <string name="guide_mock_zen_access">零打擾存取權</string>
+    <string name="guide_mock_allow_zen">允許零打擾存取權</string>
+    <string name="guide_mock_app_info">應用程式資訊</string>
+    <string name="guide_mock_allow_restricted">允許受限制的設定</string>
 </resources>
