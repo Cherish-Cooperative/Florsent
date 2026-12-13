@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 17 (Pixel) renamed these Settings labels; the guide's mini screens follow what the phone shows. -->
+<resources>
+    <string name="guide_step_find_service">在「下載的應用程式」底下點「%s」</string>
+    <string name="guide_step_turn_on">打開「啟用『%s』」的開關</string>
+    <string name="guide_mock_accessibility">無障礙設定</string>
+    <string name="guide_mock_downloaded_apps">下載的應用程式</string>
+    <string name="guide_mock_use_service">啟用「%s」</string>
+    <string name="guide_mock_zen_access">「模式」存取權</string>
+    <string name="guide_mock_allow_zen">允許存取「模式」</string>
+</resources>

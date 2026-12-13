@@ -277,7 +277,7 @@
     <string name="guide_step_allow">跳出詢問時點「允許」</string>
     <string name="guide_step_samsung_installed">點「已安裝的應用程式」（有些機型叫「已安裝的服務」）</string>
     <string name="guide_step_tap_service">點「%s」</string>
-    <string name="guide_step_zen_find">在清單裡找到 %s，點進去</string>
+    <string name="guide_step_zen_find">在清單裡往下捲，找到 %s 點進去</string>
     <string name="guide_step_turn_on_switch">打開開關</string>
     <string name="guide_step_restricted_menu">點右上角的 ⋮</string>
     <string name="guide_step_restricted_allow">選「允許受限制的設定」，再回來開啟</string>

@@ -283,7 +283,7 @@
     <string name="guide_step_allow">When asked, tap “Allow”</string>
     <string name="guide_step_samsung_installed">Tap “Installed apps” (“Installed services” on some models)</string>
     <string name="guide_step_tap_service">Tap “%s”</string>
-    <string name="guide_step_zen_find">Find %s in the list and tap it</string>
+    <string name="guide_step_zen_find">Scroll the list to %s and tap it</string>
     <string name="guide_step_turn_on_switch">Turn on the switch</string>
     <string name="guide_step_restricted_menu">Tap ⋮ at the top right</string>
     <string name="guide_step_restricted_allow">Choose “Allow restricted settings”, then come back</string>
